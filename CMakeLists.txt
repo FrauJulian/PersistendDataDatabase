@@ -24,6 +24,6 @@ add_custom_command(
         ${UI_DIR}/style.css)
 
 add_executable(PersistentDataDatabase
-        src/main.c src/database.c src/ui/main-view/main-view.c
+        src/main.c src/db/database.c src/ui/main-view/main-view.c
         ${RES_C})
 target_link_libraries(PersistentDataDatabase PRIVATE PkgConfig::GTK4 PkgConfig::SQLITE3)
