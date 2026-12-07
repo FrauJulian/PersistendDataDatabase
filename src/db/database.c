@@ -4,7 +4,7 @@
 static void database_initialize(sqlite3 *db) {
     char *sql = nullptr;
     GError *error = nullptr;
-    if (!g_file_get_contents("db_init.sql", &sql, nullptr, &error)) {
+    if (!g_file_get_contents("src/db_scripts/init.sql", &sql, nullptr, &error)) {
         g_warning("Cannot read schema: %s", error->message);
         g_error_free(error);
         return;
@@ -51,7 +51,7 @@ char *database_query(sqlite3 *db, const char *sql) {
     char *result = nullptr;
     const int rc = sqlite3_step(stmt);
     if (rc == SQLITE_ROW) {
-        const char *text = (const char *) sqlite3_column_text(stmt, 0);
+        const auto text = (const char *) sqlite3_column_text(stmt, 0);
         result = text ? g_strdup(text) : nullptr;
     } else if (rc != SQLITE_DONE) {
         g_warning("Query failed: %s", sqlite3_errmsg(db));

@@ -15,7 +15,7 @@ static void on_activate(GtkApplication *app, sqlite3 *db) {
 }
 
 int main(int argc, char **argv) {
-    sqlite3 *db = database_open("app.db");
+    sqlite3 *db = database_open("database.db");
     if (!db) return 1;
 
     GtkApplication *app = gtk_application_new("at.julian.persistentdatadatabase", G_APPLICATION_DEFAULT_FLAGS);
