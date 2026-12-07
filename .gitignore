@@ -56,3 +56,6 @@ dkms.conf
 
 # ide files
 .idea
+
+# sqlite database
+database.db
