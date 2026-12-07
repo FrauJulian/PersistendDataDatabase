@@ -2,12 +2,12 @@
 #include <gtk/gtk.h>
 
 #include "db/database.h"
-#include "ui/main-view/main-view.h"
+#include "ui/entry_window/entry_window.h"
 
 static void on_activate(GtkApplication *app, sqlite3 *db) {
     GtkWindow *win = gtk_application_get_active_window(app);
     if (!win) {
-        win = GTK_WINDOW(main_window_new(app, db));
+        win = GTK_WINDOW(entry_window_new(app, db));
         gtk_window_set_title(win, "Database");
         gtk_window_set_default_size(win, 640, 480);
     }

@@ -20,10 +20,10 @@ add_custom_command(
         COMMAND ${GLIB_COMPILE_RESOURCES} ${RES_XML}
         --target=${RES_C} --sourcedir=${UI_DIR} --generate-source
         DEPENDS ${RES_XML}
-        ${UI_DIR}/main-view/main-window.ui
+        ${UI_DIR}/entry_window/entry_window.ui
         ${UI_DIR}/style.css)
 
 add_executable(PersistentDataDatabase
-        src/main.c src/db/database.c src/ui/main-view/main-view.c
+        src/main.c src/db/database.c src/ui/entry_window/entry_window.c
         ${RES_C})
 target_link_libraries(PersistentDataDatabase PRIVATE PkgConfig::GTK4 PkgConfig::SQLITE3)
