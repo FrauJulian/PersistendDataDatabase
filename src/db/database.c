@@ -4,7 +4,7 @@
 static void database_initialize(sqlite3 *db) {
     char *sql = nullptr;
     GError *error = nullptr;
-    if (!g_file_get_contents("db-init.sql", &sql, nullptr, &error)) {
+    if (!g_file_get_contents("db_init.sql", &sql, nullptr, &error)) {
         g_warning("Cannot read schema: %s", error->message);
         g_error_free(error);
         return;
@@ -24,6 +24,12 @@ sqlite3 *database_open(const char *path) {
     sqlite3 *db = nullptr;
     if (sqlite3_open(path, &db) != SQLITE_OK) {
         g_warning("Cannot open database: %s", sqlite3_errmsg(db));
+        sqlite3_close(db);
+        return nullptr;
+    }
+
+    if (sqlite3_exec(db, "PRAGMA foreign_keys = ON;", nullptr, nullptr, nullptr) != SQLITE_OK) {
+        g_warning("Cannot enable foreign keys: %s", sqlite3_errmsg(db));
         sqlite3_close(db);
         return nullptr;
     }
