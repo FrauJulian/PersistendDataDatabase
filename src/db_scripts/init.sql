@@ -1,7 +1,6 @@
 CREATE TABLE IF NOT EXISTS country (
     id       INTEGER PRIMARY KEY,
-    iso_code TEXT NOT NULL UNIQUE CHECK (length(iso_code) = 2),
-    name     TEXT NOT NULL UNIQUE
+    iso_code TEXT NOT NULL UNIQUE CHECK (length(iso_code) = 2)
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS city (
@@ -121,8 +120,7 @@ SELECT a.id,
        a.address_supplement,
        pc.code AS postal_code,
        c.name AS city,
-       co.iso_code AS country_code,
-       co.name AS country
+       co.iso_code AS country_code
   FROM address a
   JOIN street s       ON s.id  = a.street_id
   JOIN postal_code pc ON pc.id = a.postal_code_id
