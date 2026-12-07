@@ -1,0 +1,6 @@
+<gresources>
+    <gresource prefix="/at/julian/persistentdatadatabase">
+        <file preprocess="xml-stripblanks">main-view/main-window.ui</file>
+        <file>style.css</file>
+    </gresource>
+</gresources>
