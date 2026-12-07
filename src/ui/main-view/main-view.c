@@ -1,7 +1,3 @@
-//
-// Created by frauj on 07.12.2026.
-//
-
 #include "main-view.h"
 
 struct _MainWindow {
