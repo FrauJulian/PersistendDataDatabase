@@ -4,18 +4,11 @@ CREATE TABLE IF NOT EXISTS country (
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS city (
-    id         INTEGER PRIMARY KEY,
-    name       TEXT    NOT NULL,
-    country_id INTEGER NOT NULL REFERENCES country (id),
-    UNIQUE (name, country_id)
-) STRICT;
-
-CREATE TABLE IF NOT EXISTS postal_code (
-    id      INTEGER PRIMARY KEY,
-    code    TEXT    NOT NULL,
-    city_id INTEGER NOT NULL REFERENCES city (id),
-    UNIQUE (code, city_id),
-    UNIQUE (id, city_id)
+    id          INTEGER PRIMARY KEY,
+    postal_code TEXT    NOT NULL CHECK (postal_code <> ''),
+    name        TEXT    NOT NULL CHECK (name <> ''),
+    country_id  INTEGER NOT NULL REFERENCES country (id),
+    UNIQUE (postal_code, name, country_id)
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS street (
@@ -30,12 +23,10 @@ CREATE TABLE IF NOT EXISTS address (
     id                 INTEGER PRIMARY KEY,
     city_id            INTEGER NOT NULL,
     street_id          INTEGER NOT NULL,
-    postal_code_id     INTEGER NOT NULL,
     house_number       TEXT    NOT NULL,
     address_supplement TEXT    NOT NULL DEFAULT '',
-    FOREIGN KEY (street_id, city_id)      REFERENCES street (id, city_id),
-    FOREIGN KEY (postal_code_id, city_id) REFERENCES postal_code (id, city_id),
-    UNIQUE (street_id, postal_code_id, house_number, address_supplement)
+    FOREIGN KEY (street_id, city_id) REFERENCES street (id, city_id),
+    UNIQUE (street_id, house_number, address_supplement)
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS first_name (
@@ -59,7 +50,9 @@ CREATE TABLE IF NOT EXISTS person (
     id                     INTEGER PRIMARY KEY,
     last_name_id           INTEGER NOT NULL REFERENCES last_name (id),
     social_security_number INTEGER NOT NULL UNIQUE CHECK (social_security_number BETWEEN 1000000000 AND 999999999999),
-    id_card_number         TEXT NOT NULL UNIQUE CHECK (id_card_number <> '')
+    id_card_number         TEXT NOT NULL UNIQUE CHECK (id_card_number <> ''),
+    main_address_id        INTEGER NOT NULL,
+    FOREIGN KEY (id, main_address_id) REFERENCES person_address (person_id, address_id) DEFERRABLE INITIALLY DEFERRED
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS person_first_name (
@@ -120,11 +113,10 @@ SELECT a.id,
        s.name AS street,
        a.house_number,
        a.address_supplement,
-       pc.code AS postal_code,
+       c.postal_code,
        c.name AS city,
        co.iso_code AS country_code
   FROM address a
   JOIN street s       ON s.id  = a.street_id
-  JOIN postal_code pc ON pc.id = a.postal_code_id
   JOIN city c         ON c.id  = a.city_id
   JOIN country co     ON co.id = c.country_id;
