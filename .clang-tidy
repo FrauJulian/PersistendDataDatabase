@@ -1,0 +1,30 @@
+Checks: >
+  -*,
+  misc-const-correctness,
+  performance-*,
+  readability-*,
+  -readability-implicit-bool-conversion,
+  -readability-isolate-declaration,
+  -readability-magic-numbers
+WarningsAsErrors: ''
+HeaderFilterRegex: '.*[/\\]src[/\\].*'
+ExtraArgs:
+  - '-std=c23'
+  - '--target=x86_64-w64-mingw32'
+CheckOptions:
+  readability-identifier-naming.FunctionCase: lower_case
+  readability-identifier-naming.ParameterCase: lower_case
+  readability-identifier-naming.VariableCase: lower_case
+  readability-identifier-naming.ConstantCase: lower_case
+  readability-identifier-naming.MemberCase: lower_case
+  readability-identifier-naming.GlobalConstantCase: UPPER_CASE
+  readability-identifier-naming.ConstexprVariableCase: UPPER_CASE
+  readability-identifier-naming.EnumConstantCase: UPPER_CASE
+  readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
+  readability-identifier-length.MinimumVariableNameLength: 3
+  readability-identifier-length.MinimumParameterNameLength: 3
+  readability-identifier-length.IgnoredLoopCounterNames: '^[ij]$'
+  readability-identifier-length.IgnoredVariableNames: '^(db|id|x|y)$'
+  readability-identifier-length.IgnoredParameterNames: '^(db|id|x|y|x1|y1|x2|y2|cr)$'
+  readability-function-cognitive-complexity.Threshold: 15
+  readability-function-cognitive-complexity.IgnoreMacros: true
