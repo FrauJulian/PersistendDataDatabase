@@ -1,5 +1,4 @@
 #include "entry_window.h"
-#include "../../database/database.h"
 #include "../../models/address.h"
 #include "../../models/person_item.h"
 #include "../../services/data.h"
@@ -16,103 +15,6 @@ struct _EntryWindow {
 
 G_DEFINE_TYPE(EntryWindow, entry_window, GTK_TYPE_APPLICATION_WINDOW)
 
-static void load_persons(const EntryWindow* self);
-
-static void
-on_person_saved(const PersonWindow* window, const EntryWindow* self) {
-    load_persons(self);
-}
-
-static void
-open_person_window(EntryWindow* self, PersonItem* item) {
-    const auto app = gtk_window_get_application(GTK_WINDOW(self));
-    const auto win = GTK_WINDOW(person_window_new(app, self->db, G_LIST_MODEL(self->person_store), item));
-    g_signal_connect(win, "saved", G_CALLBACK(on_person_saved), self);
-    gtk_window_set_transient_for(win, GTK_WINDOW(self));
-    gtk_window_set_modal(win, TRUE);
-    gtk_window_present(win);
-}
-
-static void
-on_new_clicked(const GtkButton* button, EntryWindow* self) {
-    open_person_window(self, nullptr);
-}
-
-static void
-on_edit_clicked(GtkButton* button, GtkListItem* list_item) {
-    const auto self = ENTRY_WINDOW(gtk_widget_get_root(GTK_WIDGET(button)));
-    open_person_window(self, PERSON_ITEM(gtk_list_item_get_item(list_item)));
-}
-
-static void
-on_tree_clicked(GtkButton* button, GtkListItem* list_item) {
-    const auto self = ENTRY_WINDOW(gtk_widget_get_root(GTK_WIDGET(button)));
-    const auto person = person_item_get_person(PERSON_ITEM(gtk_list_item_get_item(list_item)));
-    const auto app = gtk_window_get_application(GTK_WINDOW(self));
-    const auto win = GTK_WINDOW(tree_window_new(app, G_LIST_MODEL(self->person_store), person->id));
-    gtk_window_set_transient_for(win, GTK_WINDOW(self));
-    gtk_window_present(win);
-}
-
-static void
-on_setup_tree_cell(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
-    const auto button = gtk_button_new_from_icon_name("view-grid-symbolic");
-    gtk_widget_set_halign(button, GTK_ALIGN_CENTER);
-    gtk_widget_add_css_class(button, "flat");
-    g_signal_connect(button, "clicked", G_CALLBACK(on_tree_clicked), list_item);
-    gtk_list_item_set_child(list_item, button);
-}
-
-static void
-on_setup_edit_cell(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
-    const auto button = gtk_button_new_from_icon_name("document-edit-symbolic");
-    gtk_widget_set_halign(button, GTK_ALIGN_CENTER);
-    gtk_widget_add_css_class(button, "flat");
-    g_signal_connect(button, "clicked", G_CALLBACK(on_edit_clicked), list_item);
-    gtk_list_item_set_child(list_item, button);
-}
-
-static void
-on_setup_cell(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
-    const auto label = gtk_label_new(nullptr);
-    gtk_label_set_xalign(GTK_LABEL(label), 0);
-    gtk_list_item_set_child(list_item, label);
-}
-
-static const Person*
-cell_person(GtkListItem* list_item) {
-    return person_item_get_person(PERSON_ITEM(gtk_list_item_get_item(list_item)));
-}
-
-static void
-set_cell_text(GtkListItem* list_item, const char* text) {
-    gtk_label_set_text(GTK_LABEL(gtk_list_item_get_child(list_item)), text ? text : "");
-}
-
-static void
-on_bind_id_card_number(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
-    set_cell_text(list_item, cell_person(list_item)->id_card_number);
-}
-
-static void
-on_bind_social_security_number(const GtkSignalListItemFactory* factory, GtkListItem* list_item,
-                               const EntryWindow* self) {
-    g_autofree const char* text = g_strdup_printf("%" G_GINT64_FORMAT, cell_person(list_item)->social_security_number);
-    set_cell_text(list_item, text);
-}
-
-static void
-on_bind_first_names(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
-    const auto person = cell_person(list_item);
-    g_autofree char* text = person->first_names ? g_strjoinv(" ", person->first_names) : nullptr;
-    set_cell_text(list_item, text);
-}
-
-static void
-on_bind_last_name(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
-    set_cell_text(list_item, cell_person(list_item)->last_name);
-}
-
 static char*
 format_address(const Address* address) {
     GString* line = g_string_new(nullptr);
@@ -124,13 +26,11 @@ format_address(const Address* address) {
     return g_string_free(line, FALSE);
 }
 
-static void
-on_bind_addresses(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
-    const auto person = cell_person(list_item);
-    g_autoptr(GString) markup = g_string_new(nullptr);
+static char*
+addresses_markup(const Person* person) {
+    GString* markup = g_string_new(nullptr);
     for (guint i = 0; i < person->addresses->len; i++) {
-        const Address* const address = g_ptr_array_index(person->addresses, i);
-        g_autofree char* line = format_address(address);
+        g_autofree char* line = format_address(g_ptr_array_index(person->addresses, i));
         g_autofree char* escaped = g_markup_escape_text(line, -1);
         if (i > 0) {
             g_string_append_c(markup, '\n');
@@ -141,27 +41,20 @@ on_bind_addresses(const GtkSignalListItemFactory* factory, GtkListItem* list_ite
             g_string_append(markup, escaped);
         }
     }
-    gtk_label_set_markup(GTK_LABEL(gtk_list_item_get_child(list_item)), markup->str);
+    return g_string_free(markup, FALSE);
 }
 
-static void
-on_bind_edit(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
-    const auto person = cell_person(list_item);
-    g_autofree char* first_names = person->first_names ? g_strjoinv(" ", person->first_names) : g_strdup("");
-    g_autofree char* label = g_strdup_printf("%s %s bearbeiten", first_names, person->last_name);
-    const auto button = gtk_list_item_get_child(list_item);
-    gtk_widget_set_tooltip_text(button, label);
-    gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, label, -1);
-}
-
-static void
-on_bind_tree(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
-    const auto person = cell_person(list_item);
-    g_autofree char* first_names = person->first_names ? g_strjoinv(" ", person->first_names) : g_strdup("");
-    g_autofree char* label = g_strdup_printf("Stammbaum von %s %s", first_names, person->last_name);
-    const auto button = gtk_list_item_get_child(list_item);
-    gtk_widget_set_tooltip_text(button, label);
-    gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, label, -1);
+static char*
+searchable_text(const Person* person) {
+    g_autofree char* full_name = person_full_name(person);
+    g_autoptr(GString) text = g_string_new(nullptr);
+    g_string_append_printf(text, "%s %" G_GINT64_FORMAT " %s", person->id_card_number ? person->id_card_number : "",
+                           person->social_security_number, full_name);
+    for (guint i = 0; i < person->addresses->len; i++) {
+        g_autofree char* address = format_address(g_ptr_array_index(person->addresses, i));
+        g_string_append_printf(text, " %s", address);
+    }
+    return g_utf8_casefold(text->str, -1);
 }
 
 static void
@@ -171,37 +64,156 @@ load_persons(const EntryWindow* self) {
         return;
     }
 
+    const auto old_count = g_list_model_get_n_items(G_LIST_MODEL(self->person_store));
     g_autoptr(GPtrArray) items = g_ptr_array_new_with_free_func(g_object_unref);
     for (guint i = 0; i < g_list_model_get_n_items(persons); i++) {
         g_ptr_array_add(items, g_list_model_get_item(persons, i));
     }
-    g_list_store_splice(self->person_store, 0, g_list_model_get_n_items(G_LIST_MODEL(self->person_store)), items->pdata,
-                        items->len);
+    g_list_store_splice(self->person_store, 0, old_count, items->pdata, items->len);
 }
 
-static char*
-searchable_text(const Person* person) {
-    g_autoptr(GString) text = g_string_new(nullptr);
-    g_string_append_printf(text, "%s %" G_GINT64_FORMAT " %s", person->id_card_number ? person->id_card_number : "",
-                           person->social_security_number, person->last_name ? person->last_name : "");
-    for (guint i = 0; person->first_names && person->first_names[i]; i++) {
-        g_string_append_printf(text, " %s", person->first_names[i]);
-    }
-    for (guint i = 0; i < person->addresses->len; i++) {
-        g_autofree char* address = format_address(g_ptr_array_index(person->addresses, i));
-        g_string_append_printf(text, " %s", address);
-    }
-    return g_utf8_casefold(text->str, -1);
+static EntryWindow*
+window_of(GtkWidget* widget) {
+    return ENTRY_WINDOW(gtk_widget_get_root(widget));
+}
+
+static PersonItem*
+item_of(GtkListItem* list_item) {
+    return PERSON_ITEM(gtk_list_item_get_item(list_item));
+}
+
+static const Person*
+person_of(GtkListItem* list_item) {
+    return person_item_get_person(item_of(list_item));
+}
+
+static void
+on_person_saved(const PersonWindow* window, const EntryWindow* self) {
+    load_persons(self);
+}
+
+static void
+open_person_window(EntryWindow* self, PersonItem* item) {
+    const auto app = gtk_window_get_application(GTK_WINDOW(self));
+    const auto window = GTK_WINDOW(person_window_new(app, self->db, G_LIST_MODEL(self->person_store), item));
+    g_signal_connect(window, "saved", G_CALLBACK(on_person_saved), self);
+    gtk_window_set_transient_for(window, GTK_WINDOW(self));
+    gtk_window_set_modal(window, TRUE);
+    gtk_window_present(window);
+}
+
+static void
+open_tree_window(EntryWindow* self, const Person* person) {
+    const auto app = gtk_window_get_application(GTK_WINDOW(self));
+    const auto window = GTK_WINDOW(tree_window_new(app, G_LIST_MODEL(self->person_store), person->id));
+    gtk_window_set_transient_for(window, GTK_WINDOW(self));
+    gtk_window_present(window);
+}
+
+static void
+on_new_clicked(const GtkButton* button, EntryWindow* self) {
+    open_person_window(self, nullptr);
+}
+
+static void
+on_edit_clicked(GtkButton* button, GtkListItem* list_item) {
+    open_person_window(window_of(GTK_WIDGET(button)), item_of(list_item));
+}
+
+static void
+on_tree_clicked(GtkButton* button, GtkListItem* list_item) {
+    open_tree_window(window_of(GTK_WIDGET(button)), person_of(list_item));
+}
+
+static void
+on_setup_cell(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
+    const auto label = gtk_label_new(nullptr);
+    gtk_label_set_xalign(GTK_LABEL(label), 0);
+    gtk_list_item_set_child(list_item, label);
+}
+
+static void
+setup_icon_button_cell(GtkListItem* list_item, const char* icon_name, const GCallback on_clicked) {
+    const auto button = gtk_button_new_from_icon_name(icon_name);
+    gtk_widget_set_halign(button, GTK_ALIGN_CENTER);
+    gtk_widget_add_css_class(button, "flat");
+    g_signal_connect(button, "clicked", on_clicked, list_item);
+    gtk_list_item_set_child(list_item, button);
+}
+
+static void
+on_setup_edit_cell(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
+    setup_icon_button_cell(list_item, "document-edit-symbolic", G_CALLBACK(on_edit_clicked));
+}
+
+static void
+on_setup_tree_cell(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
+    setup_icon_button_cell(list_item, "view-grid-symbolic", G_CALLBACK(on_tree_clicked));
+}
+
+static void
+set_cell_text(GtkListItem* list_item, const char* text) {
+    gtk_label_set_text(GTK_LABEL(gtk_list_item_get_child(list_item)), text ? text : "");
+}
+
+static void
+set_button_label(GtkListItem* list_item, const char* label) {
+    const auto button = gtk_list_item_get_child(list_item);
+    gtk_widget_set_tooltip_text(button, label);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, label, -1);
+}
+
+static void
+on_bind_id_card_number(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
+    set_cell_text(list_item, person_of(list_item)->id_card_number);
+}
+
+static void
+on_bind_social_security_number(const GtkSignalListItemFactory* factory, GtkListItem* list_item,
+                               const EntryWindow* self) {
+    g_autofree char* text = g_strdup_printf("%" G_GINT64_FORMAT, person_of(list_item)->social_security_number);
+    set_cell_text(list_item, text);
+}
+
+static void
+on_bind_first_names(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
+    g_autofree char* text = person_first_names(person_of(list_item));
+    set_cell_text(list_item, text);
+}
+
+static void
+on_bind_last_name(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
+    set_cell_text(list_item, person_of(list_item)->last_name);
+}
+
+static void
+on_bind_addresses(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
+    g_autofree char* markup = addresses_markup(person_of(list_item));
+    gtk_label_set_markup(GTK_LABEL(gtk_list_item_get_child(list_item)), markup);
+}
+
+static void
+on_bind_edit(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
+    g_autofree char* name = person_full_name(person_of(list_item));
+    g_autofree char* label = g_strdup_printf("%s bearbeiten", name);
+    set_button_label(list_item, label);
+}
+
+static void
+on_bind_tree(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
+    g_autofree char* name = person_full_name(person_of(list_item));
+    g_autofree char* label = g_strdup_printf("Stammbaum von %s", name);
+    set_button_label(list_item, label);
 }
 
 static gboolean
 matches_search(gpointer item, gpointer user_data) {
     const EntryWindow* const self = user_data;
     g_autofree char* query = g_utf8_casefold(gtk_editable_get_text(GTK_EDITABLE(self->search_entry)), -1);
-    g_auto(GStrv) terms = g_strsplit_set(query, " \t", -1);
+    g_auto(GStrv) words = g_strsplit_set(query, " \t", -1);
     g_autofree char* text = searchable_text(person_item_get_person(item));
-    for (guint i = 0; terms[i]; i++) {
-        if (*terms[i] && !strstr(text, terms[i])) {
+    for (guint i = 0; words[i]; i++) {
+        if (*words[i] && !strstr(text, words[i])) {
             return FALSE;
         }
     }
@@ -231,17 +243,18 @@ entry_window_class_init(EntryWindowClass* klass) {
     gtk_widget_class_bind_template_child(widget_class, EntryWindow, person_store);
     gtk_widget_class_bind_template_child(widget_class, EntryWindow, person_filter_model);
     gtk_widget_class_bind_template_child(widget_class, EntryWindow, search_entry);
+
     gtk_widget_class_bind_template_callback(widget_class, on_search_changed);
     gtk_widget_class_bind_template_callback(widget_class, on_new_clicked);
     gtk_widget_class_bind_template_callback(widget_class, on_setup_cell);
+    gtk_widget_class_bind_template_callback(widget_class, on_setup_edit_cell);
+    gtk_widget_class_bind_template_callback(widget_class, on_setup_tree_cell);
     gtk_widget_class_bind_template_callback(widget_class, on_bind_id_card_number);
     gtk_widget_class_bind_template_callback(widget_class, on_bind_social_security_number);
     gtk_widget_class_bind_template_callback(widget_class, on_bind_first_names);
     gtk_widget_class_bind_template_callback(widget_class, on_bind_last_name);
     gtk_widget_class_bind_template_callback(widget_class, on_bind_addresses);
-    gtk_widget_class_bind_template_callback(widget_class, on_setup_edit_cell);
     gtk_widget_class_bind_template_callback(widget_class, on_bind_edit);
-    gtk_widget_class_bind_template_callback(widget_class, on_setup_tree_cell);
     gtk_widget_class_bind_template_callback(widget_class, on_bind_tree);
 }
 

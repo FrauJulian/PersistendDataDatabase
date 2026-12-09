@@ -32,3 +32,14 @@ person_free(Person* person) {
     g_ptr_array_unref(person->addresses);
     g_free(person);
 }
+
+char*
+person_first_names(const Person* person) {
+    return person->first_names ? g_strjoinv(" ", person->first_names) : g_strdup("");
+}
+
+char*
+person_full_name(const Person* person) {
+    g_autofree char* first_names = person_first_names(person);
+    return g_strdup_printf("%s %s", first_names, person->last_name ? person->last_name : "");
+}

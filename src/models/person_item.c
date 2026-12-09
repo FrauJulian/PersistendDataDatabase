@@ -32,3 +32,15 @@ const Person*
 person_item_get_person(const PersonItem* self) {
     return self->person;
 }
+
+const Person*
+person_item_find(GListModel* items, const gint64 person_id) {
+    const auto count = g_list_model_get_n_items(items);
+    for (guint i = 0; i < count; i++) {
+        g_autoptr(PersonItem) item = g_list_model_get_item(items, i);
+        if (item->person->id == person_id) {
+            return item->person;
+        }
+    }
+    return nullptr;
+}

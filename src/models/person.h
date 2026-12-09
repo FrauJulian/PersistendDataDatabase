@@ -18,5 +18,7 @@ typedef struct {
 
 Person* person_new();
 void person_free(Person* person);
+char* person_first_names(const Person* person);
+char* person_full_name(const Person* person);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(Person, person_free)
