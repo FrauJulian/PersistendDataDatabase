@@ -19,6 +19,7 @@ typedef struct {
     GArray *child_ids;
     GArray *partnerships;
     GPtrArray *addresses;
+    guint main_address_index;
 } Person;
 
 Person *person_new();
