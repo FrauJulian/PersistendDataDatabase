@@ -4,6 +4,7 @@
 #include "../models/address_column.h"
 #include "../models/address_keys.h"
 #include "../models/address_param.h"
+#include "../models/partnership.h"
 #include "../models/person_column.h"
 #include "../models/person_param.h"
 #include "../models/person_role.h"

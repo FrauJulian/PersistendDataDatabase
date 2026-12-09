@@ -6,6 +6,9 @@
 #include "../models/graph.h"
 #include "../models/partner_group.h"
 #include "../models/placed_person.h"
+#include "../models/partnership.h"
+#include "../models/tree_line.h"
+#include "../models/tree_node.h"
 
 static constexpr double NODE_RADIUS = FAMILY_TREE_NODE_SIZE / 2.0;
 static constexpr double GAP_BETWEEN_ROWS = FAMILY_TREE_ROW_HEIGHT - FAMILY_TREE_CELL_HEIGHT;

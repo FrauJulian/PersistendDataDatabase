@@ -1,5 +1,6 @@
 #include "person.h"
 #include "address.h"
+#include "partnership.h"
 
 static void partnership_clear(gpointer data) {
     const Partnership *const partnership = data;

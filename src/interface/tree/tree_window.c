@@ -1,6 +1,8 @@
 #include "tree_window.h"
 #include "../../models/person_item.h"
 #include "../../services/family_tree.h"
+#include "../../models/tree_line.h"
+#include "../../models/tree_node.h"
 
 struct _TreeWindow {
     GtkApplicationWindow parent;

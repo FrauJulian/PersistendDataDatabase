@@ -1,6 +1,7 @@
 #include "person_window.h"
 #include "../../services/data.h"
 #include "../../models/address_row.h"
+#include "../../models/partnership.h"
 #include "../../models/partnership_row.h"
 
 struct _PersonWindow {
