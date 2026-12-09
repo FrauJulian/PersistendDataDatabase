@@ -1,0 +1,9 @@
+#pragma once
+
+typedef enum {
+    ADDRESS_PARAM_CITY_ID = 1,
+    ADDRESS_PARAM_STREET_ID,
+    ADDRESS_PARAM_HOUSE_NUMBER,
+    ADDRESS_PARAM_SUPPLEMENT,
+    ADDRESS_PARAM_ID,
+} AddressParam;
