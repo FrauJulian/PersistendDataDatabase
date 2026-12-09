@@ -150,10 +150,10 @@ static void
 center_view_on(const TreeWindow* self, const TreeNode* node) {
     const auto horizontal = gtk_scrolled_window_get_hadjustment(self->scroller);
     const auto vertical = gtk_scrolled_window_get_vadjustment(self->scroller);
-    const double center_x = node->x + FAMILY_TREE_CELL_WIDTH / 2.0;
-    const double center_y = node->y + FAMILY_TREE_NODE_SIZE / 2.0;
-    gtk_adjustment_set_value(horizontal, center_x - gtk_adjustment_get_page_size(horizontal) / 2);
-    gtk_adjustment_set_value(vertical, center_y - gtk_adjustment_get_page_size(vertical) / 2);
+    const auto center_x = node->x + (FAMILY_TREE_CELL_WIDTH / 2.0);
+    const auto center_y = node->y + (FAMILY_TREE_NODE_SIZE / 2.0);
+    gtk_adjustment_set_value(horizontal, center_x - (gtk_adjustment_get_page_size(horizontal) / 2));
+    gtk_adjustment_set_value(vertical, center_y - (gtk_adjustment_get_page_size(vertical) / 2));
 }
 
 static gboolean
@@ -184,9 +184,9 @@ schedule_scroll_to_root(TreeWindow* self) {
 }
 
 static gint
-compare_reading_order(const gconstpointer a, const gconstpointer b) {
-    const TreeNode* const left = a;
-    const TreeNode* const right = b;
+compare_reading_order(const gconstpointer left_node, const gconstpointer right_node) {
+    const TreeNode* const left = left_node;
+    const TreeNode* const right = right_node;
     if (left->y != right->y) {
         return left->y < right->y ? -1 : 1;
     }

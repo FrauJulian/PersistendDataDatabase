@@ -83,12 +83,12 @@ database_run(sqlite3* db, sqlite3_stmt* stmt) {
     if (!stmt) {
         return FALSE;
     }
-    const auto rc = sqlite3_step(stmt);
-    if (rc != SQLITE_DONE) {
+    const auto status = sqlite3_step(stmt);
+    if (status != SQLITE_DONE) {
         g_warning("Statement failed: %s", sqlite3_errmsg(db));
     }
     sqlite3_finalize(stmt);
-    return rc == SQLITE_DONE;
+    return status == SQLITE_DONE;
 }
 
 gboolean
@@ -109,9 +109,9 @@ database_run_returning_id(sqlite3* db, sqlite3_stmt* stmt) {
     if (!stmt) {
         return 0;
     }
-    const auto rc = sqlite3_step(stmt);
-    const auto id = rc == SQLITE_ROW ? sqlite3_column_int64(stmt, 0) : 0;
-    if (rc != SQLITE_ROW && rc != SQLITE_DONE) {
+    const auto status = sqlite3_step(stmt);
+    const auto id = status == SQLITE_ROW ? sqlite3_column_int64(stmt, 0) : 0;
+    if (status != SQLITE_ROW && status != SQLITE_DONE) {
         g_warning("Statement failed: %s", sqlite3_errmsg(db));
     }
     sqlite3_finalize(stmt);
@@ -119,12 +119,12 @@ database_run_returning_id(sqlite3* db, sqlite3_stmt* stmt) {
 }
 
 gboolean
-database_finish_query(sqlite3* db, sqlite3_stmt* stmt, const int rc) {
-    if (rc != SQLITE_DONE) {
+database_finish_query(sqlite3* db, sqlite3_stmt* stmt, const int status) {
+    if (status != SQLITE_DONE) {
         g_warning("Query failed: %s", sqlite3_errmsg(db));
     }
     sqlite3_finalize(stmt);
-    return rc == SQLITE_DONE;
+    return status == SQLITE_DONE;
 }
 
 gboolean
@@ -133,8 +133,8 @@ database_begin(sqlite3* db) {
 }
 
 gboolean
-database_end(sqlite3* db, const gboolean ok) {
-    if (ok && database_run(db, database_prepare(db, "transaction/release.sql"))) {
+database_end(sqlite3* db, const gboolean success) {
+    if (success && database_run(db, database_prepare(db, "transaction/release.sql"))) {
         return TRUE;
     }
     database_run(db, database_prepare(db, "transaction/rollback.sql"));

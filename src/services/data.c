@@ -142,9 +142,9 @@ data_get_address(sqlite3* db, const gint64 id) {
         return nullptr;
     }
     sqlite3_bind_int64(stmt, 1, id);
-    const auto rc = sqlite3_step(stmt);
-    const auto address = rc == SQLITE_ROW ? address_from_row(stmt) : nullptr;
-    database_finish_query(db, stmt, rc == SQLITE_ROW ? SQLITE_DONE : rc);
+    const auto status = sqlite3_step(stmt);
+    const auto address = status == SQLITE_ROW ? address_from_row(stmt) : nullptr;
+    database_finish_query(db, stmt, status == SQLITE_ROW ? SQLITE_DONE : status);
     return address;
 }
 
@@ -189,12 +189,12 @@ load_first_names(sqlite3* db, Person* person) {
         return FALSE;
     }
     g_autoptr(GStrvBuilder) names = g_strv_builder_new();
-    int rc;
-    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+    int status;
+    while ((status = sqlite3_step(stmt)) == SQLITE_ROW) {
         g_strv_builder_add(names, (const char*)sqlite3_column_text(stmt, 0));
     }
     person->first_names = g_strv_builder_end(names);
-    return database_finish_query(db, stmt, rc);
+    return database_finish_query(db, stmt, status);
 }
 
 static gboolean
@@ -203,8 +203,8 @@ load_parents(sqlite3* db, Person* person) {
     if (!stmt) {
         return FALSE;
     }
-    int rc;
-    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+    int status;
+    while ((status = sqlite3_step(stmt)) == SQLITE_ROW) {
         const auto role = sqlite3_column_int64(stmt, 0);
         const auto parent_id = sqlite3_column_int64(stmt, 1);
         if (role == ROLE_MOTHER) {
@@ -213,7 +213,7 @@ load_parents(sqlite3* db, Person* person) {
             person->father_id = parent_id;
         }
     }
-    return database_finish_query(db, stmt, rc);
+    return database_finish_query(db, stmt, status);
 }
 
 static gboolean
@@ -222,12 +222,12 @@ load_children(sqlite3* db, Person* person) {
     if (!stmt) {
         return FALSE;
     }
-    int rc;
-    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+    int status;
+    while ((status = sqlite3_step(stmt)) == SQLITE_ROW) {
         const auto child_id = sqlite3_column_int64(stmt, 0);
         g_array_append_val(person->child_ids, child_id);
     }
-    return database_finish_query(db, stmt, rc);
+    return database_finish_query(db, stmt, status);
 }
 
 static gboolean
@@ -236,8 +236,8 @@ load_partnerships(sqlite3* db, Person* person) {
     if (!stmt) {
         return FALSE;
     }
-    int rc;
-    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+    int status;
+    while ((status = sqlite3_step(stmt)) == SQLITE_ROW) {
         const Partnership partnership = {
             .partner_id = sqlite3_column_int64(stmt, 0),
             .start_date = database_column_text(stmt, 1),
@@ -245,7 +245,7 @@ load_partnerships(sqlite3* db, Person* person) {
         };
         g_array_append_val(person->partnerships, partnership);
     }
-    return database_finish_query(db, stmt, rc);
+    return database_finish_query(db, stmt, status);
 }
 
 static gboolean
@@ -254,11 +254,11 @@ load_addresses(sqlite3* db, Person* person) {
     if (!stmt) {
         return FALSE;
     }
-    int rc;
-    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+    int status;
+    while ((status = sqlite3_step(stmt)) == SQLITE_ROW) {
         g_ptr_array_add(person->addresses, address_from_row(stmt));
     }
-    return database_finish_query(db, stmt, rc);
+    return database_finish_query(db, stmt, status);
 }
 
 static gboolean
@@ -299,17 +299,17 @@ data_get_persons(sqlite3* db) {
         return nullptr;
     }
     const auto store = g_list_store_new(PERSON_TYPE_ITEM);
-    int rc;
-    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+    int status;
+    while ((status = sqlite3_step(stmt)) == SQLITE_ROW) {
         const auto person = person_from_row(db, stmt);
         if (!person) {
-            rc = SQLITE_ERROR;
+            status = SQLITE_ERROR;
             break;
         }
         g_autoptr(PersonItem) item = person_item_new(person);
         g_list_store_append(store, item);
     }
-    if (!database_finish_query(db, stmt, rc)) {
+    if (!database_finish_query(db, stmt, status)) {
         g_object_unref(store);
         return nullptr;
     }
@@ -323,9 +323,9 @@ data_get_person(sqlite3* db, const gint64 id) {
         return nullptr;
     }
     sqlite3_bind_int64(stmt, 1, id);
-    const auto rc = sqlite3_step(stmt);
-    const auto person = rc == SQLITE_ROW ? person_from_row(db, stmt) : nullptr;
-    database_finish_query(db, stmt, rc == SQLITE_ROW ? SQLITE_DONE : rc);
+    const auto status = sqlite3_step(stmt);
+    const auto person = status == SQLITE_ROW ? person_from_row(db, stmt) : nullptr;
+    database_finish_query(db, stmt, status == SQLITE_ROW ? SQLITE_DONE : status);
     return person;
 }
 
