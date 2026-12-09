@@ -3,7 +3,7 @@
 #include <glib.h>
 
 typedef struct {
-    GPtrArray *members;
+    GPtrArray* members;
     double order_hint;
     guint original_index;
 } PartnerGroup;

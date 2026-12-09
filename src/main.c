@@ -1,10 +1,11 @@
-#include <sqlite3.h>
 #include <gtk/gtk.h>
+#include <sqlite3.h>
 
 #include "database/database.h"
 #include "interface/entry/entry_window.h"
 
-static void on_startup(const GtkApplication *app, gconstpointer user_data) {
+static void
+on_startup(const GtkApplication* app, gconstpointer user_data) {
     const auto css = gtk_css_provider_new();
     gtk_css_provider_load_from_resource(css, "/at/julian/persistentdatadatabase/style.css");
     gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(css),
@@ -12,7 +13,8 @@ static void on_startup(const GtkApplication *app, gconstpointer user_data) {
     g_object_unref(css);
 }
 
-static void on_activate(GtkApplication *app, sqlite3 *db) {
+static void
+on_activate(GtkApplication* app, sqlite3* db) {
     auto win = gtk_application_get_active_window(app);
     if (!win) {
         win = GTK_WINDOW(entry_window_new(app, db));
@@ -20,9 +22,12 @@ static void on_activate(GtkApplication *app, sqlite3 *db) {
     gtk_window_present(win);
 }
 
-int main(int argc, char **argv) {
+int
+main(int argc, char** argv) {
     const auto db = database_open("database.db");
-    if (!db) return 1;
+    if (!db) {
+        return 1;
+    }
 
     const auto app = gtk_application_new("at.julian.persistentdatadatabase", G_APPLICATION_DEFAULT_FLAGS);
     g_signal_connect(app, "startup", G_CALLBACK(on_startup), nullptr);

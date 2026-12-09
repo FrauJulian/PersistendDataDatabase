@@ -4,7 +4,7 @@
 #include "placed_person.h"
 
 typedef struct {
-    PlacedPerson *mother;
-    PlacedPerson *father;
-    GPtrArray *children;
+    PlacedPerson* mother;
+    PlacedPerson* father;
+    GPtrArray* children;
 } Family;

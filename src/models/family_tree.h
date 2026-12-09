@@ -3,8 +3,8 @@
 #include <glib.h>
 
 typedef struct {
-    GArray *nodes;
-    GArray *lines;
+    GArray* nodes;
+    GArray* lines;
     double width;
     double height;
 } FamilyTree;

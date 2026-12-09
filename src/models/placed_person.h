@@ -1,10 +1,10 @@
 #pragma once
 
-#include "person.h"
 #include "grouping_state.h"
+#include "person.h"
 
 typedef struct {
-    const Person *person;
+    const Person* person;
     int generation;
     double x;
     double y;
