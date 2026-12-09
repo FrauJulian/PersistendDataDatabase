@@ -1,23 +1,7 @@
 #include "person_window.h"
 #include "../../services/data.h"
-
-typedef struct {
-    GtkWidget *row;
-    GtkWidget *main;
-    GtkWidget *street;
-    GtkWidget *house_number;
-    GtkWidget *supplement;
-    GtkWidget *postal_code;
-    GtkWidget *city;
-    GtkWidget *country;
-} AddressRow;
-
-typedef struct {
-    GtkWidget *row;
-    GtkWidget *partner;
-    GtkWidget *start_date;
-    GtkWidget *end_date;
-} PartnershipRow;
+#include "../../models/address_row.h"
+#include "../../models/partnership_row.h"
 
 struct _PersonWindow {
     GtkApplicationWindow parent;

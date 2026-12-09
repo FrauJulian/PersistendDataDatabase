@@ -1,40 +1,15 @@
 #include <math.h>
 #include "family_tree.h"
 #include "../models/person_item.h"
+#include "../models/couple.h"
+#include "../models/family.h"
+#include "../models/graph.h"
+#include "../models/partner_group.h"
+#include "../models/placed_person.h"
 
-typedef struct {
-    const Person *person;
-    int generation;
-    double x;
-    double y;
-    double key;
-    int mark;
-} Entry;
-
-typedef struct {
-    Entry *a;
-    Entry *b;
-} Couple;
-
-typedef struct {
-    Entry *mother;
-    Entry *father;
-    GPtrArray *children;
-} Family;
-
-typedef struct {
-    GPtrArray *members;
-    double key;
-    guint index;
-} Unit;
-
-typedef struct {
-    GHashTable *persons;
-    GHashTable *entries;
-    GPtrArray *list;
-    GArray *couples;
-    GPtrArray *families;
-} Graph;
+static constexpr double NODE_RADIUS = FAMILY_TREE_NODE_SIZE / 2.0;
+static constexpr double GAP_BETWEEN_ROWS = FAMILY_TREE_ROW_HEIGHT - FAMILY_TREE_CELL_HEIGHT;
+static constexpr double NO_ORDER_HINT = G_MAXDOUBLE;
 
 static void family_free(gpointer data) {
     const auto family = (Family *) data;
@@ -42,55 +17,99 @@ static void family_free(gpointer data) {
     g_free(family);
 }
 
-static void unit_free(gpointer data) {
-    const auto unit = (Unit *) data;
-    g_ptr_array_unref(unit->members);
-    g_free(unit);
+static void partner_group_free(gpointer data) {
+    const auto group = (PartnerGroup *) data;
+    g_ptr_array_unref(group->members);
+    g_free(group);
 }
 
-static Entry *entry_lookup(const Graph *graph, const gint64 id) {
+static Graph graph_new(GListModel *persons) {
+    const Graph graph = {
+        .persons_by_id = g_hash_table_new(g_int64_hash, g_int64_equal),
+        .placed_by_id = g_hash_table_new(g_int64_hash, g_int64_equal),
+        .placed = g_ptr_array_new_with_free_func(g_free),
+        .couples = g_array_new(FALSE, FALSE, sizeof(Couple)),
+        .families = g_ptr_array_new_with_free_func(family_free),
+    };
+    const auto count = g_list_model_get_n_items(persons);
+    for (guint i = 0; i < count; i++) {
+        const auto item = g_list_model_get_item(persons, i);
+        const auto person = person_item_get_person(item);
+        g_hash_table_insert(graph.persons_by_id, (gpointer) &person->id, (gpointer) person);
+        g_object_unref(item);
+    }
+    return graph;
+}
+
+static void graph_clear(Graph *graph) {
+    g_ptr_array_unref(graph->families);
+    g_ptr_array_unref(graph->placed);
+    g_array_unref(graph->couples);
+    g_hash_table_unref(graph->persons_by_id);
+    g_hash_table_unref(graph->placed_by_id);
+}
+
+G_DEFINE_AUTO_CLEANUP_CLEAR_FUNC(Graph, graph_clear)
+
+static PlacedPerson *placed_person(const Graph *graph, const gint64 id) {
     if (!id) return nullptr;
-    return g_hash_table_lookup(graph->entries, &id);
+    return g_hash_table_lookup(graph->placed_by_id, &id);
 }
 
-static void visit(Graph *graph, const gint64 id, const int generation) {
-    if (!id || g_hash_table_contains(graph->entries, &id)) return;
-    const auto person = (Person *) g_hash_table_lookup(graph->persons, &id);
+static PlacedPerson *partner_in_couple(const Couple *couple, const PlacedPerson *person) {
+    if (couple->first == person) return couple->second;
+    if (couple->second == person) return couple->first;
+    return nullptr;
+}
+
+static gboolean same_row(const PlacedPerson *a, const PlacedPerson *b) {
+    return a->generation == b->generation;
+}
+
+static double center_x(const PlacedPerson *person) {
+    return person->x + FAMILY_TREE_CELL_WIDTH / 2.0;
+}
+
+static void place_person(Graph *graph, const gint64 id, const int generation) {
+    if (!id || g_hash_table_contains(graph->placed_by_id, &id)) return;
+    const auto person = (Person *) g_hash_table_lookup(graph->persons_by_id, &id);
     if (!person) return;
-    const auto entry = g_new0(Entry, 1);
-    entry->person = person;
-    entry->generation = generation;
-    entry->key = G_MAXDOUBLE;
-    g_hash_table_insert(graph->entries, (gpointer) &entry->person->id, entry);
-    g_ptr_array_add(graph->list, entry);
+
+    const auto placed = g_new0(PlacedPerson, 1);
+    placed->person = person;
+    placed->generation = generation;
+    placed->order_hint = NO_ORDER_HINT;
+    g_hash_table_insert(graph->placed_by_id, (gpointer) &placed->person->id, placed);
+    g_ptr_array_add(graph->placed, placed);
 }
 
-static void collect_entries(Graph *graph, const gint64 root_id) {
-    visit(graph, root_id, 0);
-    for (guint i = 0; i < graph->list->len; i++) {
-        const Entry *const entry = g_ptr_array_index(graph->list, i);
-        const auto person = entry->person;
-        const auto generation = entry->generation;
-        visit(graph, person->mother_id, generation - 1);
-        visit(graph, person->father_id, generation - 1);
-        for (guint c = 0; c < person->child_ids->len; c++)
-            visit(graph, g_array_index(person->child_ids, gint64, c), generation + 1);
-        for (guint p = 0; p < person->partnerships->len; p++)
-            visit(graph, g_array_index(person->partnerships, Partnership, p).partner_id, generation);
+static void place_connected_persons(Graph *graph, const gint64 root_id) {
+    place_person(graph, root_id, 0);
+    for (guint i = 0; i < graph->placed->len; i++) {
+        const PlacedPerson *const placed = g_ptr_array_index(graph->placed, i);
+        const auto person = placed->person;
+        const auto generation = placed->generation;
+
+        place_person(graph, person->mother_id, generation - 1);
+        place_person(graph, person->father_id, generation - 1);
+        for (guint j = 0; j < person->child_ids->len; j++)
+            place_person(graph, g_array_index(person->child_ids, gint64, j), generation + 1);
+        for (guint j = 0; j < person->partnerships->len; j++)
+            place_person(graph, g_array_index(person->partnerships, Partnership, j).partner_id, generation);
     }
 }
 
-static void add_couple(const Graph *graph, Entry *a, Entry *b) {
-    if (a == b) return;
+static void add_couple(const Graph *graph, PlacedPerson *first, PlacedPerson *second) {
+    if (first == second) return;
     for (guint i = 0; i < graph->couples->len; i++) {
         const auto couple = &g_array_index(graph->couples, Couple, i);
-        if ((couple->a == a && couple->b == b) || (couple->a == b && couple->b == a)) return;
+        if (partner_in_couple(couple, first) == second) return;
     }
-    const Couple couple = {a, b};
+    const Couple couple = {first, second};
     g_array_append_val(graph->couples, couple);
 }
 
-static void add_to_family(const Graph *graph, Entry *mother, Entry *father, Entry *child) {
+static void add_child_to_family(const Graph *graph, PlacedPerson *mother, PlacedPerson *father, PlacedPerson *child) {
     for (guint i = 0; i < graph->families->len; i++) {
         const auto family = (Family *) g_ptr_array_index(graph->families, i);
         if (family->mother == mother && family->father == father) {
@@ -106,140 +125,159 @@ static void add_to_family(const Graph *graph, Entry *mother, Entry *father, Entr
     g_ptr_array_add(graph->families, family);
 }
 
-static void collect_relations(const Graph *graph) {
-    for (guint i = 0; i < graph->list->len; i++) {
-        const auto entry = (Entry *) g_ptr_array_index(graph->list, i);
-        const auto person = entry->person;
-        for (guint p = 0; p < person->partnerships->len; p++) {
-            const auto partner = entry_lookup(graph, g_array_index(person->partnerships, Partnership, p).partner_id);
-            if (partner) add_couple(graph, entry, partner);
+static void collect_couples_and_families(const Graph *graph) {
+    for (guint i = 0; i < graph->placed->len; i++) {
+        const auto placed = (PlacedPerson *) g_ptr_array_index(graph->placed, i);
+        const auto person = placed->person;
+
+        for (guint j = 0; j < person->partnerships->len; j++) {
+            const auto partner_id = g_array_index(person->partnerships, Partnership, j).partner_id;
+            const auto partner = placed_person(graph, partner_id);
+            if (partner) add_couple(graph, placed, partner);
         }
-        auto mother = entry_lookup(graph, person->mother_id);
-        auto father = entry_lookup(graph, person->father_id);
-        if (mother == entry) mother = nullptr;
-        if (father == entry) father = nullptr;
+
+        auto mother = placed_person(graph, person->mother_id);
+        auto father = placed_person(graph, person->father_id);
+        if (mother == placed) mother = nullptr;
+        if (father == placed) father = nullptr;
         if (!mother && !father) continue;
+
         if (mother && father) add_couple(graph, mother, father);
-        add_to_family(graph, mother, father, entry);
+        add_child_to_family(graph, mother, father, placed);
     }
 }
 
-static guint degree(const Graph *graph, const Entry *entry) {
+static guint count_same_row_partners(const Graph *graph, const PlacedPerson *person) {
     guint count = 0;
     for (guint i = 0; i < graph->couples->len; i++) {
-        const auto couple = &g_array_index(graph->couples, Couple, i);
-        if ((couple->a == entry || couple->b == entry) && couple->a->generation == couple->b->generation) count++;
+        const auto partner = partner_in_couple(&g_array_index(graph->couples, Couple, i), person);
+        if (partner && same_row(partner, person)) count++;
     }
     return count;
 }
 
-static void walk(const Graph *graph, Entry *entry, const int from, const int to, GPtrArray *out) {
-    entry->mark = to;
-    g_ptr_array_add(out, entry);
+static void collect_partner_chain(const Graph *graph, PlacedPerson *person, const GroupingState from,
+                                  const GroupingState to, GPtrArray *chain) {
+    person->grouping = to;
+    g_ptr_array_add(chain, person);
     for (guint i = 0; i < graph->couples->len; i++) {
-        const auto couple = &g_array_index(graph->couples, Couple, i);
-        Entry *other = nullptr;
-        if (couple->a == entry) other = couple->b;
-        else if (couple->b == entry) other = couple->a;
-        if (other && other->generation == entry->generation && other->mark == from) walk(graph, other, from, to, out);
+        const auto partner = partner_in_couple(&g_array_index(graph->couples, Couple, i), person);
+        if (partner && same_row(partner, person) && partner->grouping == from)
+            collect_partner_chain(graph, partner, from, to, chain);
     }
 }
 
-static GPtrArray *build_units(const Graph *graph, const GPtrArray *row) {
-    const auto units = g_ptr_array_new_with_free_func(unit_free);
-    for (guint i = 0; i < row->len; i++) {
-        const auto entry = (Entry *) g_ptr_array_index(row, i);
-        if (entry->mark != 0) continue;
-        const auto component = g_ptr_array_new();
-        walk(graph, entry, 0, 1, component);
-        Entry *start = g_ptr_array_index(component, 0);
-        auto start_degree = degree(graph, start);
-        for (guint m = 1; m < component->len; m++) {
-            Entry *candidate = g_ptr_array_index(component, m);
-            const auto candidate_degree = degree(graph, candidate);
-            if (candidate_degree < start_degree) {
-                start = candidate;
-                start_degree = candidate_degree;
-            }
+static PlacedPerson *chain_end(const Graph *graph, const GPtrArray *chain) {
+    PlacedPerson *end = g_ptr_array_index(chain, 0);
+    auto fewest_partners = count_same_row_partners(graph, end);
+    for (guint i = 1; i < chain->len; i++) {
+        PlacedPerson *candidate = g_ptr_array_index(chain, i);
+        const auto partners = count_same_row_partners(graph, candidate);
+        if (partners < fewest_partners) {
+            end = candidate;
+            fewest_partners = partners;
         }
-        g_ptr_array_unref(component);
-        const auto unit = g_new0(Unit, 1);
-        unit->members = g_ptr_array_new();
-        unit->index = units->len;
-        walk(graph, start, 1, 2, unit->members);
-        g_ptr_array_add(units, unit);
     }
-    return units;
+    return end;
 }
 
-static gboolean parents_above(const Family *family, const int generation) {
+static GPtrArray *group_partners(const Graph *graph, const GPtrArray *row) {
+    const auto groups = g_ptr_array_new_with_free_func(partner_group_free);
+    for (guint i = 0; i < row->len; i++) {
+        const auto placed = (PlacedPerson *) g_ptr_array_index(row, i);
+        if (placed->grouping != UNGROUPED) continue;
+
+        const auto chain = g_ptr_array_new();
+        collect_partner_chain(graph, placed, UNGROUPED, SEEN_IN_CHAIN, chain);
+        const auto start = chain_end(graph, chain);
+        g_ptr_array_unref(chain);
+
+        const auto group = g_new0(PartnerGroup, 1);
+        group->members = g_ptr_array_new();
+        group->original_index = groups->len;
+        collect_partner_chain(graph, start, SEEN_IN_CHAIN, GROUPED, group->members);
+        g_ptr_array_add(groups, group);
+    }
+    return groups;
+}
+
+static gboolean parents_are_above(const Family *family, const int generation) {
     if (family->mother && family->mother->generation >= generation) return FALSE;
     if (family->father && family->father->generation >= generation) return FALSE;
     return TRUE;
 }
 
-static double parent_x(const Family *family) {
+static double parents_x(const Family *family) {
     if (family->mother && family->father) return (family->mother->x + family->father->x) / 2;
     return (family->mother ? family->mother : family->father)->x;
 }
 
-static void assign_keys(const Graph *graph, const int generation) {
+static void set_order_hints_from_parents(const Graph *graph, const int generation) {
     for (guint i = 0; i < graph->families->len; i++) {
         const Family *const family = g_ptr_array_index(graph->families, i);
-        for (guint c = 0; c < family->children->len; c++) {
-            Entry *child = g_ptr_array_index(family->children, c);
-            if (child->generation == generation && parents_above(family, generation)) child->key = parent_x(family);
+        if (!parents_are_above(family, generation)) continue;
+        for (guint j = 0; j < family->children->len; j++) {
+            PlacedPerson *child = g_ptr_array_index(family->children, j);
+            if (child->generation == generation) child->order_hint = parents_x(family);
         }
     }
 }
 
-static gint compare_units(gconstpointer a, gconstpointer b) {
-    const Unit *const left = *(Unit *const *) a;
-    const Unit *const right = *(Unit *const *) b;
-    if (left->key < right->key) return -1;
-    if (left->key > right->key) return 1;
-    return left->index < right->index ? -1 : left->index > right->index;
+static double average_order_hint(const PartnerGroup *group) {
+    double sum = 0;
+    guint count = 0;
+    for (guint i = 0; i < group->members->len; i++) {
+        const PlacedPerson *const member = g_ptr_array_index(group->members, i);
+        if (member->order_hint == NO_ORDER_HINT) continue;
+        sum += member->order_hint;
+        count++;
+    }
+    return count ? sum / count : NO_ORDER_HINT;
 }
 
-static void order_row(GPtrArray *units) {
-    for (guint i = 0; i < units->len; i++) {
-        const auto unit = (Unit *) g_ptr_array_index(units, i);
-        double sum = 0;
-        guint count = 0;
-        for (guint m = 0; m < unit->members->len; m++) {
-            const Entry *const member = g_ptr_array_index(unit->members, m);
-            if (member->key == G_MAXDOUBLE) continue;
-            sum += member->key;
-            count++;
-        }
-        unit->key = count ? sum / count : G_MAXDOUBLE;
+static gint compare_groups(gconstpointer a, gconstpointer b) {
+    const PartnerGroup *const left = *(PartnerGroup *const *) a;
+    const PartnerGroup *const right = *(PartnerGroup *const *) b;
+    if (left->order_hint < right->order_hint) return -1;
+    if (left->order_hint > right->order_hint) return 1;
+    if (left->original_index < right->original_index) return -1;
+    return left->original_index > right->original_index;
+}
+
+static void place_row_in_order(GPtrArray *groups) {
+    for (guint i = 0; i < groups->len; i++) {
+        const auto group = (PartnerGroup *) g_ptr_array_index(groups, i);
+        group->order_hint = average_order_hint(group);
     }
-    g_ptr_array_sort(units, compare_units);
+    g_ptr_array_sort(groups, compare_groups);
+
     int slot = 0;
-    for (guint i = 0; i < units->len; i++) {
-        const Unit *const unit = g_ptr_array_index(units, i);
-        for (guint m = 0; m < unit->members->len; m++) {
-            Entry *member = g_ptr_array_index(unit->members, m);
+    for (guint i = 0; i < groups->len; i++) {
+        const PartnerGroup *const group = g_ptr_array_index(groups, i);
+        for (guint j = 0; j < group->members->len; j++) {
+            PlacedPerson *member = g_ptr_array_index(group->members, j);
             member->x = slot++ * FAMILY_TREE_CELL_WIDTH;
         }
     }
 }
 
-static gboolean children_span(const Graph *graph, const Unit *unit, double *low, double *high) {
-    const Entry *const first = g_ptr_array_index(unit->members, 0);
-    const auto generation = first->generation;
+static gboolean is_parent_in_group(const Family *family, const PartnerGroup *group) {
+    for (guint i = 0; i < group->members->len; i++) {
+        const auto member = g_ptr_array_index(group->members, i);
+        if (family->mother == member || family->father == member) return TRUE;
+    }
+    return FALSE;
+}
+
+static gboolean children_x_range(const Graph *graph, const PartnerGroup *group, double *low, double *high) {
+    const PlacedPerson *const first = g_ptr_array_index(group->members, 0);
     gboolean found = FALSE;
-    for (guint f = 0; f < graph->families->len; f++) {
-        const Family *const family = g_ptr_array_index(graph->families, f);
-        gboolean mine = FALSE;
-        for (guint m = 0; m < unit->members->len; m++) {
-            const auto member = g_ptr_array_index(unit->members, m);
-            if (family->mother == member || family->father == member) mine = TRUE;
-        }
-        if (!mine) continue;
-        for (guint c = 0; c < family->children->len; c++) {
-            const Entry *const child = g_ptr_array_index(family->children, c);
-            if (child->generation <= generation) continue;
+    for (guint i = 0; i < graph->families->len; i++) {
+        const Family *const family = g_ptr_array_index(graph->families, i);
+        if (!is_parent_in_group(family, group)) continue;
+        for (guint j = 0; j < family->children->len; j++) {
+            const PlacedPerson *const child = g_ptr_array_index(family->children, j);
+            if (child->generation <= first->generation) continue;
             if (!found || child->x < *low) *low = child->x;
             if (!found || child->x > *high) *high = child->x;
             found = TRUE;
@@ -248,23 +286,85 @@ static gboolean children_span(const Graph *graph, const Unit *unit, double *low,
     return found;
 }
 
-static void center_row(const Graph *graph, const GPtrArray *units) {
-    double next_free = -G_MAXDOUBLE;
-    for (guint i = 0; i < units->len; i++) {
-        const Unit *const unit = g_ptr_array_index(units, i);
-        const Entry *const first = g_ptr_array_index(unit->members, 0);
-        const double span = (unit->members->len - 1) * FAMILY_TREE_CELL_WIDTH;
+static void center_row_over_children(const Graph *graph, const GPtrArray *groups) {
+    double next_free_x = -G_MAXDOUBLE;
+    for (guint i = 0; i < groups->len; i++) {
+        const PartnerGroup *const group = g_ptr_array_index(groups, i);
+        const PlacedPerson *const first = g_ptr_array_index(group->members, 0);
+        const double group_width = (group->members->len - 1) * FAMILY_TREE_CELL_WIDTH;
+
+        double left = first->x;
         double low = 0;
         double high = 0;
-        double left = first->x;
-        if (children_span(graph, unit, &low, &high)) left = (low + high) / 2 - span / 2;
-        if (left < next_free) left = next_free;
-        for (guint m = 0; m < unit->members->len; m++) {
-            Entry *member = g_ptr_array_index(unit->members, m);
-            member->x = left + m * FAMILY_TREE_CELL_WIDTH;
+        if (children_x_range(graph, group, &low, &high)) left = (low + high) / 2 - group_width / 2;
+        if (left < next_free_x) left = next_free_x;
+
+        for (guint j = 0; j < group->members->len; j++) {
+            PlacedPerson *member = g_ptr_array_index(group->members, j);
+            member->x = left + j * FAMILY_TREE_CELL_WIDTH;
         }
-        next_free = left + span + FAMILY_TREE_CELL_WIDTH;
+        next_free_x = left + group_width + FAMILY_TREE_CELL_WIDTH;
     }
+}
+
+static GPtrArray *persons_in_generation(const Graph *graph, const int generation) {
+    const auto row = g_ptr_array_new();
+    for (guint i = 0; i < graph->placed->len; i++) {
+        const auto placed = (PlacedPerson *) g_ptr_array_index(graph->placed, i);
+        if (placed->generation == generation) g_ptr_array_add(row, placed);
+    }
+    return row;
+}
+
+static void find_generation_range(Graph *graph) {
+    auto min_generation = 0;
+    auto max_generation = 0;
+    for (guint i = 0; i < graph->placed->len; i++) {
+        const PlacedPerson *const placed = g_ptr_array_index(graph->placed, i);
+        if (placed->generation < min_generation) min_generation = placed->generation;
+        if (placed->generation > max_generation) max_generation = placed->generation;
+    }
+    graph->min_generation = min_generation;
+    graph->row_count = max_generation - min_generation + 1;
+}
+
+static void arrange_rows(Graph *graph) {
+    find_generation_range(graph);
+    g_autoptr(GPtrArray) groups_per_row = g_ptr_array_new_full(graph->row_count, (GDestroyNotify) g_ptr_array_unref);
+    for (int row = 0; row < graph->row_count; row++) {
+        g_autoptr(GPtrArray) persons = persons_in_generation(graph, graph->min_generation + row);
+        g_ptr_array_add(groups_per_row, group_partners(graph, persons));
+    }
+
+    for (int row = 0; row < graph->row_count; row++) {
+        set_order_hints_from_parents(graph, graph->min_generation + row);
+        place_row_in_order(g_ptr_array_index(groups_per_row, row));
+    }
+
+    for (int row = graph->row_count - 1; row >= 0; row--)
+        center_row_over_children(graph, g_ptr_array_index(groups_per_row, row));
+}
+
+static void add_nodes(const Graph *graph, FamilyTree *tree) {
+    double min_x = G_MAXDOUBLE;
+    double max_x = -G_MAXDOUBLE;
+    for (guint i = 0; i < graph->placed->len; i++) {
+        const PlacedPerson *const placed = g_ptr_array_index(graph->placed, i);
+        if (placed->x < min_x) min_x = placed->x;
+        if (placed->x > max_x) max_x = placed->x;
+    }
+
+    const auto shift = FAMILY_TREE_CELL_WIDTH - min_x;
+    for (guint i = 0; i < graph->placed->len; i++) {
+        const auto placed = (PlacedPerson *) g_ptr_array_index(graph->placed, i);
+        placed->x += shift;
+        placed->y = (placed->generation - graph->min_generation) * FAMILY_TREE_ROW_HEIGHT + FAMILY_TREE_CELL_HEIGHT;
+        const TreeNode node = {placed->person->id, placed->x, placed->y, placed->generation};
+        g_array_append_val(tree->nodes, node);
+    }
+
+    tree->width = max_x + shift + 2 * FAMILY_TREE_CELL_WIDTH;
+    tree->height = (graph->row_count - 1) * FAMILY_TREE_ROW_HEIGHT + 3 * FAMILY_TREE_CELL_HEIGHT;
 }
 
 static void add_line(const FamilyTree *tree, const double x1, const double y1, const double x2, const double y2) {
@@ -272,131 +372,78 @@ static void add_line(const FamilyTree *tree, const double x1, const double y1, c
     g_array_append_val(tree->lines, line);
 }
 
-static double center_x(const Entry *entry) {
-    return entry->x + FAMILY_TREE_CELL_WIDTH / 2.0;
+static void add_couple_line(const FamilyTree *tree, const Couple *couple) {
+    const auto left = couple->first->x < couple->second->x ? couple->first : couple->second;
+    const auto right = couple->first->x < couple->second->x ? couple->second : couple->first;
+    add_line(tree,
+             center_x(left) + NODE_RADIUS, left->y + NODE_RADIUS,
+             center_x(right) - NODE_RADIUS, right->y + NODE_RADIUS);
 }
 
-static void add_couple_line(const FamilyTree *tree, const Entry *a, const Entry *b) {
-    const auto left = a->x < b->x ? a : b;
-    const auto right = a->x < b->x ? b : a;
-    add_line(tree, center_x(left) + FAMILY_TREE_NODE_SIZE / 2.0, left->y + FAMILY_TREE_NODE_SIZE / 2.0,
-             center_x(right) - FAMILY_TREE_NODE_SIZE / 2.0, right->y + FAMILY_TREE_NODE_SIZE / 2.0);
+static void family_line_start(const Family *family, double *x, double *y) {
+    if (family->mother && family->father) {
+        *x = (center_x(family->mother) + center_x(family->father)) / 2;
+        *y = (family->mother->y + family->father->y) / 2 + NODE_RADIUS;
+        return;
+    }
+    const auto parent = family->mother ? family->mother : family->father;
+    *x = center_x(parent);
+    *y = parent->y + FAMILY_TREE_CELL_HEIGHT;
+}
+
+static double nearest_child_top(const Family *family, const double start_y) {
+    auto nearest = ((const PlacedPerson *) g_ptr_array_index(family->children, 0))->y;
+    for (guint i = 1; i < family->children->len; i++) {
+        const auto top = ((const PlacedPerson *) g_ptr_array_index(family->children, i))->y;
+        if (fabs(top - start_y) < fabs(nearest - start_y)) nearest = top;
+    }
+    return nearest;
 }
 
 static void add_family_lines(const FamilyTree *tree, const Family *family) {
     double start_x;
     double start_y;
-    const auto anchor = family->mother ? family->mother : family->father;
-    if (family->mother && family->father) {
-        start_x = (center_x(family->mother) + center_x(family->father)) / 2;
-        start_y = (family->mother->y + family->father->y) / 2 + FAMILY_TREE_NODE_SIZE / 2.0;
-    } else {
-        start_x = center_x(anchor);
-        start_y = anchor->y + FAMILY_TREE_CELL_HEIGHT;
-    }
-    auto child_top = ((const Entry *) g_ptr_array_index(family->children, 0))->y;
-    for (guint c = 1; c < family->children->len; c++) {
-        const auto top = ((const Entry *) g_ptr_array_index(family->children, c))->y;
-        if (fabs(top - start_y) < fabs(child_top - start_y)) child_top = top;
-    }
-    const auto bar_y = child_top - (FAMILY_TREE_ROW_HEIGHT - FAMILY_TREE_CELL_HEIGHT) / 2.0;
+    family_line_start(family, &start_x, &start_y);
+    const auto bar_y = nearest_child_top(family, start_y) - GAP_BETWEEN_ROWS / 2.0;
     add_line(tree, start_x, start_y, start_x, bar_y);
-    double low = start_x;
-    double high = start_x;
-    for (guint c = 0; c < family->children->len; c++) {
-        const Entry *const child = g_ptr_array_index(family->children, c);
-        const auto x = center_x(child);
-        if (x < low) low = x;
-        if (x > high) high = x;
-        add_line(tree, x, bar_y, x, child->y);
+
+    double bar_left = start_x;
+    double bar_right = start_x;
+    for (guint i = 0; i < family->children->len; i++) {
+        const PlacedPerson *const child = g_ptr_array_index(family->children, i);
+        const auto child_x = center_x(child);
+        if (child_x < bar_left) bar_left = child_x;
+        if (child_x > bar_right) bar_right = child_x;
+        add_line(tree, child_x, bar_y, child_x, child->y);
     }
-    if (low < high) add_line(tree, low, bar_y, high, bar_y);
+    if (bar_left < bar_right) add_line(tree, bar_left, bar_y, bar_right, bar_y);
 }
 
-FamilyTree *family_tree_build(GListModel *persons, const gint64 root_id) {
-    Graph graph = {
-        .persons = g_hash_table_new(g_int64_hash, g_int64_equal),
-        .entries = g_hash_table_new(g_int64_hash, g_int64_equal),
-        .list = g_ptr_array_new_with_free_func(g_free),
-        .couples = g_array_new(FALSE, FALSE, sizeof(Couple)),
-        .families = g_ptr_array_new_with_free_func(family_free),
-    };
+static void add_lines(const Graph *graph, const FamilyTree *tree) {
+    for (guint i = 0; i < graph->couples->len; i++)
+        add_couple_line(tree, &g_array_index(graph->couples, Couple, i));
+    for (guint i = 0; i < graph->families->len; i++)
+        add_family_lines(tree, g_ptr_array_index(graph->families, i));
+}
+
+static FamilyTree *family_tree_new() {
     const auto tree = g_new0(FamilyTree, 1);
     tree->nodes = g_array_new(FALSE, FALSE, sizeof(TreeNode));
     tree->lines = g_array_new(FALSE, FALSE, sizeof(TreeLine));
+    return tree;
+}
 
-    const auto count = g_list_model_get_n_items(persons);
-    for (guint i = 0; i < count; i++) {
-        const auto item = g_list_model_get_item(persons, i);
-        const auto person = person_item_get_person(item);
-        g_hash_table_insert(graph.persons, (gpointer) &person->id, (gpointer) person);
-        g_object_unref(item);
-    }
-    collect_entries(&graph, root_id);
-    if (graph.list->len == 0) {
-        g_ptr_array_unref(graph.list);
-        g_ptr_array_unref(graph.families);
-        g_array_unref(graph.couples);
-        g_hash_table_unref(graph.persons);
-        g_hash_table_unref(graph.entries);
-        return tree;
-    }
-    collect_relations(&graph);
+FamilyTree *family_tree_build(GListModel *persons, const gint64 root_id) {
+    const auto tree = family_tree_new();
+    g_auto(Graph) graph = graph_new(persons);
 
-    auto min_generation = 0;
-    auto max_generation = 0;
-    for (guint i = 0; i < graph.list->len; i++) {
-        const Entry *const entry = g_ptr_array_index(graph.list, i);
-        if (entry->generation < min_generation) min_generation = entry->generation;
-        if (entry->generation > max_generation) max_generation = entry->generation;
-    }
-    const auto rows = max_generation - min_generation + 1;
-    const auto row_units = g_ptr_array_new_full(rows, (GDestroyNotify) g_ptr_array_unref);
-    for (int r = 0; r < rows; r++) {
-        const auto row = g_ptr_array_new();
-        for (guint i = 0; i < graph.list->len; i++) {
-            const auto entry = (Entry *) g_ptr_array_index(graph.list, i);
-            if (entry->generation == min_generation + r) g_ptr_array_add(row, entry);
-        }
-        g_ptr_array_add(row_units, build_units(&graph, row));
-        g_ptr_array_unref(row);
-    }
-    for (int r = 0; r < rows; r++) {
-        assign_keys(&graph, min_generation + r);
-        order_row(g_ptr_array_index(row_units, r));
-    }
-    for (int r = rows - 1; r >= 0; r--) center_row(&graph, g_ptr_array_index(row_units, r));
+    place_connected_persons(&graph, root_id);
+    if (graph.placed->len == 0) return tree;
 
-    double min_x = G_MAXDOUBLE;
-    double max_x = -G_MAXDOUBLE;
-    for (guint i = 0; i < graph.list->len; i++) {
-        const Entry *const entry = g_ptr_array_index(graph.list, i);
-        if (entry->x < min_x) min_x = entry->x;
-        if (entry->x > max_x) max_x = entry->x;
-    }
-    const auto shift = FAMILY_TREE_CELL_WIDTH - min_x;
-    for (guint i = 0; i < graph.list->len; i++) {
-        const auto entry = (Entry *) g_ptr_array_index(graph.list, i);
-        entry->x += shift;
-        entry->y = (entry->generation - min_generation) * FAMILY_TREE_ROW_HEIGHT + FAMILY_TREE_CELL_HEIGHT;
-        const TreeNode node = {entry->person->id, entry->x, entry->y, entry->generation};
-        g_array_append_val(tree->nodes, node);
-    }
-    tree->width = max_x + shift + 2 * FAMILY_TREE_CELL_WIDTH;
-    tree->height = (rows - 1) * FAMILY_TREE_ROW_HEIGHT + 2 * FAMILY_TREE_CELL_HEIGHT + FAMILY_TREE_CELL_HEIGHT;
-
-    for (guint i = 0; i < graph.couples->len; i++) {
-        const auto couple = &g_array_index(graph.couples, Couple, i);
-        add_couple_line(tree, couple->a, couple->b);
-    }
-    for (guint i = 0; i < graph.families->len; i++) add_family_lines(tree, g_ptr_array_index(graph.families, i));
-
-    g_ptr_array_unref(graph.families);
-    g_ptr_array_unref(row_units);
-    g_ptr_array_unref(graph.list);
-    g_array_unref(graph.couples);
-    g_hash_table_unref(graph.persons);
-    g_hash_table_unref(graph.entries);
+    collect_couples_and_families(&graph);
+    arrange_rows(&graph);
+    add_nodes(&graph, tree);
+    add_lines(&graph, tree);
     return tree;
 }
 
