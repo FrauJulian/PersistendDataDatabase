@@ -1,10 +1,400 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
   <template class="PersonWindow" parent="GtkApplicationWindow">
+    <property name="default-width">780</property>
+    <property name="default-height">760</property>
+    <property name="default-widget">save_button</property>
     <child>
-      <object class="GtkLabel" id="label">
-        <property name="halign">center</property>
-        <property name="valign">center</property>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <child>
+          <object class="GtkScrolledWindow">
+            <property name="vexpand">true</property>
+            <property name="hscrollbar-policy">never</property>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="spacing">28</property>
+                <style>
+                  <class name="page"/>
+                </style>
+                <child>
+                  <object class="GtkLabel" id="heading">
+                    <property name="xalign">0</property>
+                    <property name="wrap">true</property>
+                    <style>
+                      <class name="page-title"/>
+                    </style>
+                  </object>
+                </child>
+
+                <child>
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">12</property>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Person</property>
+                        <property name="xalign">0</property>
+                        <style>
+                          <class name="section-title"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkGrid">
+                        <property name="column-spacing">16</property>
+                        <property name="row-spacing">12</property>
+                        <property name="column-homogeneous">true</property>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="spacing">4</property>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">_Vornamen</property>
+                                <property name="use-underline">true</property>
+                                <property name="mnemonic-widget">first_names_entry</property>
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="field-label"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkEntry" id="first_names_entry">
+                                <property name="placeholder-text">z. B. Anna Maria</property>
+                                <property name="activates-default">true</property>
+                              </object>
+                            </child>
+                            <layout>
+                              <property name="column">0</property>
+                              <property name="row">0</property>
+                            </layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="spacing">4</property>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">_Nachname</property>
+                                <property name="use-underline">true</property>
+                                <property name="mnemonic-widget">last_name_entry</property>
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="field-label"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkEntry" id="last_name_entry">
+                                <property name="activates-default">true</property>
+                              </object>
+                            </child>
+                            <layout>
+                              <property name="column">1</property>
+                              <property name="row">0</property>
+                            </layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="spacing">4</property>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">_Sozialversicherungsnummer</property>
+                                <property name="use-underline">true</property>
+                                <property name="mnemonic-widget">ssn_entry</property>
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="field-label"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkEntry" id="ssn_entry">
+                                <property name="placeholder-text">10 bis 12 Ziffern</property>
+                                <property name="input-purpose">digits</property>
+                                <property name="max-length">12</property>
+                                <property name="activates-default">true</property>
+                              </object>
+                            </child>
+                            <layout>
+                              <property name="column">0</property>
+                              <property name="row">1</property>
+                            </layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="spacing">4</property>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">_Ausweisnummer</property>
+                                <property name="use-underline">true</property>
+                                <property name="mnemonic-widget">id_card_entry</property>
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="field-label"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkEntry" id="id_card_entry">
+                                <property name="activates-default">true</property>
+                              </object>
+                            </child>
+                            <layout>
+                              <property name="column">1</property>
+                              <property name="row">1</property>
+                            </layout>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+
+                <child>
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">12</property>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Eltern</property>
+                        <property name="xalign">0</property>
+                        <style>
+                          <class name="section-title"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkGrid">
+                        <property name="column-spacing">16</property>
+                        <property name="column-homogeneous">true</property>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="spacing">4</property>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">_Mutter</property>
+                                <property name="use-underline">true</property>
+                                <property name="mnemonic-widget">mother_dropdown</property>
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="field-label"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkDropDown" id="mother_dropdown"/>
+                            </child>
+                            <layout>
+                              <property name="column">0</property>
+                              <property name="row">0</property>
+                            </layout>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="spacing">4</property>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">Va_ter</property>
+                                <property name="use-underline">true</property>
+                                <property name="mnemonic-widget">father_dropdown</property>
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="field-label"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkDropDown" id="father_dropdown"/>
+                            </child>
+                            <layout>
+                              <property name="column">1</property>
+                              <property name="row">0</property>
+                            </layout>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+
+                <child>
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">12</property>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Adressen</property>
+                        <property name="xalign">0</property>
+                        <style>
+                          <class name="section-title"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox" id="address_list">
+                        <property name="orientation">vertical</property>
+                        <property name="spacing">12</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton">
+                        <property name="halign">start</property>
+                        <signal name="clicked" handler="on_add_address_clicked"/>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="spacing">8</property>
+                            <child>
+                              <object class="GtkImage">
+                                <property name="icon-name">list-add-symbolic</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">Adresse hinzufügen</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+
+                <child>
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">12</property>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Partnerschaften</property>
+                        <property name="xalign">0</property>
+                        <style>
+                          <class name="section-title"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox" id="partnership_list">
+                        <property name="orientation">vertical</property>
+                        <property name="spacing">12</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton">
+                        <property name="halign">start</property>
+                        <signal name="clicked" handler="on_add_partnership_clicked"/>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="spacing">8</property>
+                            <child>
+                              <object class="GtkImage">
+                                <property name="icon-name">list-add-symbolic</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">Partnerschaft hinzufügen</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+
+                <child>
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">8</property>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Kinder</property>
+                        <property name="xalign">0</property>
+                        <style>
+                          <class name="section-title"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="children_label">
+                        <property name="xalign">0</property>
+                        <property name="wrap">true</property>
+                        <property name="selectable">true</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Kinder ordnest du zu, indem du beim Kind Mutter oder Vater auswählst.</property>
+                        <property name="xalign">0</property>
+                        <property name="wrap">true</property>
+                        <style>
+                          <class name="field-hint"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkSeparator"/>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="spacing">12</property>
+            <style>
+              <class name="footer"/>
+            </style>
+            <child>
+              <object class="GtkLabel" id="error_label">
+                <property name="hexpand">true</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <property name="visible">false</property>
+                <style>
+                  <class name="form-error"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="hexpand">true</property>
+                <property name="halign">end</property>
+                <property name="spacing">12</property>
+                <child>
+                  <object class="GtkButton">
+                    <property name="label">Abbrechen</property>
+                    <property name="action-name">window.close</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="save_button">
+                    <property name="label">Speichern</property>
+                    <signal name="clicked" handler="on_save_clicked"/>
+                    <style>
+                      <class name="suggested-action"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
       </object>
     </child>
   </template>
