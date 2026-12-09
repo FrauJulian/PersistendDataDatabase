@@ -1,0 +1,34 @@
+.page {
+    margin: 24px;
+}
+
+.page-title {
+    font-size: 20pt;
+    font-weight: 700;
+}
+
+.person-table {
+    border: 1px solid @borders;
+    border-radius: 12px;
+}
+
+.person-table {
+    background-color: @view_bg_color;
+}
+
+.person-table columnview > header > button {
+    padding: 10px 12px;
+    font-weight: 700;
+    color: @theme_fg_color;
+}
+
+.add-button {
+    margin: 16px;
+    min-width: 48px;
+    min-height: 48px;
+    -gtk-icon-size: 20px;
+}
+
+.person-table columnview > listview > row > cell {
+    padding: 8px 12px;
+}
