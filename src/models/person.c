@@ -3,7 +3,7 @@
 #include "partnership.h"
 
 static void
-partnership_clear(gpointer data) {
+partnership_clear(const gpointer data) {
     const Partnership* const partnership = data;
     g_free(partnership->start_date);
     g_free(partnership->end_date);

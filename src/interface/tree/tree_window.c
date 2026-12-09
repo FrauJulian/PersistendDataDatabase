@@ -27,7 +27,7 @@ initials(const Person* person) {
         person->first_names ? person->first_names[0] : nullptr,
         person->last_name,
     };
-    GString* text = g_string_new(nullptr);
+    const auto text = g_string_new(nullptr);
     for (gsize i = 0; i < G_N_ELEMENTS(names); i++) {
         if (names[i] && *names[i]) {
             g_string_append_unichar(text, g_unichar_toupper(g_utf8_get_char(names[i])));
@@ -73,7 +73,7 @@ on_rebuild_idle(const gpointer user_data) {
 }
 
 static void
-on_node_clicked(GtkButton* button, TreeWindow* self) {
+on_node_clicked(const GtkButton* button, TreeWindow* self) {
     self->pending_root_id = *(gint64*)g_object_get_data(G_OBJECT(button), "person-id");
     if (!self->rebuild_idle_id) {
         self->rebuild_idle_id = g_idle_add(on_rebuild_idle, self);
@@ -184,7 +184,7 @@ schedule_scroll_to_root(TreeWindow* self) {
 }
 
 static gint
-compare_reading_order(gconstpointer a, gconstpointer b) {
+compare_reading_order(const gconstpointer a, const gconstpointer b) {
     const TreeNode* const left = a;
     const TreeNode* const right = b;
     if (left->y != right->y) {
@@ -233,7 +233,7 @@ set_canvas_size(const TreeWindow* self) {
 }
 
 static void
-set_title_for(TreeWindow* self, const Person* root) {
+set_title_for(const TreeWindow* self, const Person* root) {
     g_autofree char* name = person_full_name(root);
     g_autofree char* title = g_strdup_printf("Stammbaum \xe2\x80\x93 %s", name);
     gtk_window_set_title(GTK_WINDOW(self), title);

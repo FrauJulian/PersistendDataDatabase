@@ -17,7 +17,7 @@ G_DEFINE_TYPE(EntryWindow, entry_window, GTK_TYPE_APPLICATION_WINDOW)
 
 static char*
 format_address(const Address* address) {
-    GString* line = g_string_new(nullptr);
+    const auto line = g_string_new(nullptr);
     g_string_append_printf(line, "%s %s", address->street, address->house_number);
     if (address->address_supplement && *address->address_supplement) {
         g_string_append_printf(line, "/%s", address->address_supplement);
@@ -28,7 +28,7 @@ format_address(const Address* address) {
 
 static char*
 addresses_markup(const Person* person) {
-    GString* markup = g_string_new(nullptr);
+    const auto markup = g_string_new(nullptr);
     for (guint i = 0; i < person->addresses->len; i++) {
         g_autofree char* line = format_address(g_ptr_array_index(person->addresses, i));
         g_autofree char* escaped = g_markup_escape_text(line, -1);
@@ -103,7 +103,7 @@ open_person_window(EntryWindow* self, PersonItem* item) {
 }
 
 static void
-open_tree_window(EntryWindow* self, const Person* person) {
+open_tree_window(const EntryWindow* self, const Person* person) {
     const auto app = gtk_window_get_application(GTK_WINDOW(self));
     const auto window = GTK_WINDOW(tree_window_new(app, G_LIST_MODEL(self->person_store), person->id));
     gtk_window_set_transient_for(window, GTK_WINDOW(self));
@@ -116,12 +116,12 @@ on_new_clicked(const GtkButton* button, EntryWindow* self) {
 }
 
 static void
-on_edit_clicked(GtkButton* button, GtkListItem* list_item) {
+on_edit_clicked(const GtkButton* button, GtkListItem* list_item) {
     open_person_window(window_of(GTK_WIDGET(button)), item_of(list_item));
 }
 
 static void
-on_tree_clicked(GtkButton* button, GtkListItem* list_item) {
+on_tree_clicked(const GtkButton* button, GtkListItem* list_item) {
     open_tree_window(window_of(GTK_WIDGET(button)), person_of(list_item));
 }
 
@@ -207,7 +207,7 @@ on_bind_tree(const GtkSignalListItemFactory* factory, GtkListItem* list_item, co
 }
 
 static gboolean
-matches_search(gpointer item, gpointer user_data) {
+matches_search(const gpointer item, const gpointer user_data) {
     const EntryWindow* const self = user_data;
     g_autofree char* query = g_utf8_casefold(gtk_editable_get_text(GTK_EDITABLE(self->search_entry)), -1);
     g_auto(GStrv) words = g_strsplit_set(query, " \t", -1);

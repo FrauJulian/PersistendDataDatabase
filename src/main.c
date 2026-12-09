@@ -5,7 +5,7 @@
 #include "interface/entry/entry_window.h"
 
 static void
-on_startup(const GtkApplication* app, gconstpointer user_data) {
+on_startup(const GtkApplication* app, const gconstpointer user_data) {
     const auto css = gtk_css_provider_new();
     gtk_css_provider_load_from_resource(css, "/at/julian/persistentdatadatabase/style.css");
     gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(css),

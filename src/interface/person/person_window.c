@@ -75,7 +75,7 @@ labeled(const char* label, GtkWidget* input, const gboolean expand) {
 }
 
 static GtkWidget*
-new_remove_button(const char* label, const GCallback on_clicked, gpointer row, PersonWindow* self) {
+new_remove_button(const char* label, const GCallback on_clicked, const gpointer row, PersonWindow* self) {
     const auto button = gtk_button_new_from_icon_name("user-trash-symbolic");
     gtk_widget_add_css_class(button, "flat");
     gtk_widget_set_valign(button, GTK_ALIGN_START);
@@ -116,7 +116,7 @@ build_person_choices(PersonWindow* self) {
 
 static guint
 choice_index_of(const PersonWindow* self, const gint64 person_id) {
-    guint index = 0;
+    auto index = 0U;
     for (guint i = 0; i < self->choice_ids->len; i++) {
         if (g_array_index(self->choice_ids, gint64, i) == person_id) {
             index = i;
@@ -142,7 +142,7 @@ selected_person_id(const PersonWindow* self, GtkWidget* dropdown) {
 }
 
 static void
-on_remove_address_clicked(GtkButton* button, const PersonWindow* self) {
+on_remove_address_clicked(const GtkButton* button, const PersonWindow* self) {
     AddressRow* const row = g_object_get_data(G_OBJECT(button), "row");
     const auto was_main = gtk_check_button_get_active(GTK_CHECK_BUTTON(row->main));
     gtk_box_remove(self->address_list, row->row);
@@ -208,7 +208,7 @@ add_address_row(PersonWindow* self, const Address* address, const gboolean is_ma
 }
 
 static void
-on_remove_partnership_clicked(GtkButton* button, const PersonWindow* self) {
+on_remove_partnership_clicked(const GtkButton* button, const PersonWindow* self) {
     PartnershipRow* const row = g_object_get_data(G_OBJECT(button), "row");
     gtk_box_remove(self->partnership_list, row->row);
     g_ptr_array_remove(self->partnership_rows, row);
@@ -255,7 +255,7 @@ fail(const PersonWindow* self, GtkWidget* focus, const char* message) {
 }
 
 static char*
-entry_text(GtkWidget* entry) {
+entry_text(const GtkWidget* entry) {
     return g_strstrip(g_strdup(gtk_editable_get_text(GTK_EDITABLE(entry))));
 }
 
@@ -503,7 +503,7 @@ on_save_clicked(const GtkButton* button, PersonWindow* self) {
 
 static char*
 children_text(const PersonWindow* self, const Person* person) {
-    GString* text = g_string_new(nullptr);
+    const auto text = g_string_new(nullptr);
     for (guint i = 0; i < person->child_ids->len; i++) {
         const auto child = person_item_find(self->persons, g_array_index(person->child_ids, gint64, i));
         if (!child) {
