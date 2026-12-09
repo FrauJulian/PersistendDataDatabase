@@ -13,14 +13,36 @@ struct _EntryWindow {
 
 G_DEFINE_TYPE(EntryWindow, entry_window, GTK_TYPE_APPLICATION_WINDOW)
 
-static void on_new_clicked(GtkButton *button, EntryWindow *self) {
+static void load_persons(const EntryWindow *self);
+
+static void on_person_saved(PersonWindow *window, EntryWindow *self) {
+    load_persons(self);
+}
+
+static void open_person_window(EntryWindow *self, PersonItem *item) {
     GtkApplication *app = gtk_window_get_application(GTK_WINDOW(self));
-    GtkWindow *win = GTK_WINDOW(person_window_new(app, self->db));
-    gtk_window_set_title(win, "Database");
-    gtk_window_set_default_size(win, 640, 480);
+    GtkWindow *win = GTK_WINDOW(person_window_new(app, self->db, G_LIST_MODEL(self->person_store), item));
+    g_signal_connect(win, "saved", G_CALLBACK(on_person_saved), self);
     gtk_window_set_transient_for(win, GTK_WINDOW(self));
     gtk_window_set_modal(win, TRUE);
     gtk_window_present(win);
+}
+
+static void on_new_clicked(GtkButton *button, EntryWindow *self) {
+    open_person_window(self, nullptr);
+}
+
+static void on_edit_clicked(GtkButton *button, GtkListItem *list_item) {
+    EntryWindow *self = ENTRY_WINDOW(gtk_widget_get_root(GTK_WIDGET(button)));
+    open_person_window(self, PERSON_ITEM(gtk_list_item_get_item(list_item)));
+}
+
+static void on_setup_edit_cell(GtkSignalListItemFactory *factory, GtkListItem *list_item, EntryWindow *self) {
+    GtkWidget *button = gtk_button_new_from_icon_name("document-edit-symbolic");
+    gtk_widget_set_halign(button, GTK_ALIGN_CENTER);
+    gtk_widget_add_css_class(button, "flat");
+    g_signal_connect(button, "clicked", G_CALLBACK(on_edit_clicked), list_item);
+    gtk_list_item_set_child(list_item, button);
 }
 
 static void on_setup_cell(GtkSignalListItemFactory *factory, GtkListItem *list_item, EntryWindow *self) {
@@ -58,17 +80,31 @@ static void on_bind_last_name(GtkSignalListItemFactory *factory, GtkListItem *li
 }
 
 static void on_bind_addresses(GtkSignalListItemFactory *factory, GtkListItem *list_item, EntryWindow *self) {
-    const GPtrArray *addresses = cell_person(list_item)->addresses;
-    g_autoptr(GString) text = g_string_new(nullptr);
-    for (guint i = 0; i < addresses->len; i++) {
-        const Address *address = g_ptr_array_index(addresses, i);
-        if (i > 0) g_string_append_c(text, '\n');
-        g_string_append_printf(text, "%s %s", address->street, address->house_number);
+    const Person *person = cell_person(list_item);
+    g_autoptr(GString) markup = g_string_new(nullptr);
+    for (guint i = 0; i < person->addresses->len; i++) {
+        const Address *address = g_ptr_array_index(person->addresses, i);
+        g_autoptr(GString) line = g_string_new(nullptr);
+        g_string_append_printf(line, "%s %s", address->street, address->house_number);
         if (address->address_supplement && *address->address_supplement)
-            g_string_append_printf(text, "/%s", address->address_supplement);
-        g_string_append_printf(text, ", %s %s", address->postal_code, address->city);
+            g_string_append_printf(line, "/%s", address->address_supplement);
+        g_string_append_printf(line, ", %s %s", address->postal_code, address->city);
+
+        g_autofree char *escaped = g_markup_escape_text(line->str, -1);
+        if (i > 0) g_string_append_c(markup, '\n');
+        if (i == person->main_address_index) g_string_append_printf(markup, "<b>%s</b>", escaped);
+        else g_string_append(markup, escaped);
     }
-    set_cell_text(list_item, text->str);
+    gtk_label_set_markup(GTK_LABEL(gtk_list_item_get_child(list_item)), markup->str);
+}
+
+static void on_bind_edit(GtkSignalListItemFactory *factory, GtkListItem *list_item, EntryWindow *self) {
+    const Person *person = cell_person(list_item);
+    g_autofree char *first_names = person->first_names ? g_strjoinv(" ", person->first_names) : g_strdup("");
+    g_autofree char *label = g_strdup_printf("%s %s bearbeiten", first_names, person->last_name);
+    GtkWidget *button = gtk_list_item_get_child(list_item);
+    gtk_widget_set_tooltip_text(button, label);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, label, -1);
 }
 
 static void load_persons(const EntryWindow *self) {
@@ -102,6 +138,8 @@ static void entry_window_class_init(EntryWindowClass *klass) {
     gtk_widget_class_bind_template_callback(widget_class, on_bind_first_names);
     gtk_widget_class_bind_template_callback(widget_class, on_bind_last_name);
     gtk_widget_class_bind_template_callback(widget_class, on_bind_addresses);
+    gtk_widget_class_bind_template_callback(widget_class, on_setup_edit_cell);
+    gtk_widget_class_bind_template_callback(widget_class, on_bind_edit);
 }
 
 EntryWindow *entry_window_new(GtkApplication *app, sqlite3 *db) {
