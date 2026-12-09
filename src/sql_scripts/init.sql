@@ -56,8 +56,10 @@ CREATE TABLE IF NOT EXISTS parent_role (
 INSERT OR IGNORE INTO parent_role (id, name) VALUES (1, 'mother'), (2, 'father');
 
 CREATE TABLE IF NOT EXISTS person (
-    id           INTEGER PRIMARY KEY,
-    last_name_id INTEGER NOT NULL REFERENCES last_name (id)
+    id                     INTEGER PRIMARY KEY,
+    last_name_id           INTEGER NOT NULL REFERENCES last_name (id),
+    social_security_number INTEGER NOT NULL UNIQUE CHECK (social_security_number BETWEEN 1000000000 AND 999999999999),
+    id_card_number         TEXT NOT NULL UNIQUE CHECK (id_card_number <> '')
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS person_first_name (

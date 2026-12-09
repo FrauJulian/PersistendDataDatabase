@@ -12,6 +12,8 @@ typedef struct {
     gint64 id;
     GStrv first_names;
     char *last_name;
+    gint64 social_security_number;
+    char *id_card_number;
     gint64 mother_id;
     gint64 father_id;
     GArray *child_ids;

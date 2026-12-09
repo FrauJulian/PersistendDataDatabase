@@ -20,6 +20,7 @@ void person_free(Person *person) {
     if (!person) return;
     g_strfreev(person->first_names);
     g_free(person->last_name);
+    g_free(person->id_card_number);
     g_array_unref(person->child_ids);
     g_array_unref(person->partnerships);
     g_ptr_array_unref(person->addresses);
