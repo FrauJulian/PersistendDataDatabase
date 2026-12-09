@@ -1,6 +1,0 @@
-<gresources>
-    <gresource prefix="/at/julian/persistentdatadatabase">
-        <file preprocess="xml-stripblanks">entry_window/entry_window.ui</file>
-        <file>style.css</file>
-    </gresource>
-</gresources>
