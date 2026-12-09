@@ -9,6 +9,8 @@
 struct _EntryWindow {
     GtkApplicationWindow parent;
     GListStore *person_store;
+    GtkFilterListModel *person_filter_model;
+    GtkSearchEntry *search_entry;
     sqlite3 *db;
 };
 
@@ -97,18 +99,22 @@ static void on_bind_last_name(const GtkSignalListItemFactory *factory, GtkListIt
     set_cell_text(list_item, cell_person(list_item)->last_name);
 }
 
+static char *format_address(const Address *address) {
+    GString *line = g_string_new(nullptr);
+    g_string_append_printf(line, "%s %s", address->street, address->house_number);
+    if (address->address_supplement && *address->address_supplement)
+        g_string_append_printf(line, "/%s", address->address_supplement);
+    g_string_append_printf(line, ", %s %s", address->postal_code, address->city);
+    return g_string_free(line, FALSE);
+}
+
 static void on_bind_addresses(const GtkSignalListItemFactory *factory, GtkListItem *list_item, const EntryWindow *self) {
     const auto person = cell_person(list_item);
     g_autoptr(GString) markup = g_string_new(nullptr);
     for (guint i = 0; i < person->addresses->len; i++) {
         const Address *const address = g_ptr_array_index(person->addresses, i);
-        g_autoptr(GString) line = g_string_new(nullptr);
-        g_string_append_printf(line, "%s %s", address->street, address->house_number);
-        if (address->address_supplement && *address->address_supplement)
-            g_string_append_printf(line, "/%s", address->address_supplement);
-        g_string_append_printf(line, ", %s %s", address->postal_code, address->city);
-
-        g_autofree char *escaped = g_markup_escape_text(line->str, -1);
+        g_autofree char *line = format_address(address);
+        g_autofree char *escaped = g_markup_escape_text(line, -1);
         if (i > 0) g_string_append_c(markup, '\n');
         if (i == person->main_address_index) g_string_append_printf(markup, "<b>%s</b>", escaped);
         else g_string_append(markup, escaped);
@@ -145,9 +151,38 @@ static void load_persons(const EntryWindow *self) {
                         items->pdata, items->len);
 }
 
+static char *searchable_text(const Person *person) {
+    g_autoptr(GString) text = g_string_new(nullptr);
+    g_string_append_printf(text, "%s %" G_GINT64_FORMAT " %s", person->id_card_number ? person->id_card_number : "",
+                           person->social_security_number, person->last_name ? person->last_name : "");
+    for (guint i = 0; person->first_names && person->first_names[i]; i++)
+        g_string_append_printf(text, " %s", person->first_names[i]);
+    for (guint i = 0; i < person->addresses->len; i++) {
+        g_autofree char *address = format_address(g_ptr_array_index(person->addresses, i));
+        g_string_append_printf(text, " %s", address);
+    }
+    return g_utf8_casefold(text->str, -1);
+}
+
+static gboolean matches_search(gpointer item, gpointer user_data) {
+    const EntryWindow *const self = user_data;
+    g_autofree char *query = g_utf8_casefold(gtk_editable_get_text(GTK_EDITABLE(self->search_entry)), -1);
+    g_auto(GStrv) terms = g_strsplit_set(query, " \t", -1);
+    g_autofree char *text = searchable_text(person_item_get_person(item));
+    for (guint i = 0; terms[i]; i++) {
+        if (*terms[i] && !strstr(text, terms[i])) return FALSE;
+    }
+    return TRUE;
+}
+
+static void on_search_changed(const GtkSearchEntry *entry, const EntryWindow *self) {
+    gtk_filter_changed(gtk_filter_list_model_get_filter(self->person_filter_model), GTK_FILTER_CHANGE_DIFFERENT);
+}
 
 static void entry_window_init(EntryWindow *self) {
     gtk_widget_init_template(GTK_WIDGET(self));
+    g_autoptr(GtkCustomFilter) filter = gtk_custom_filter_new(matches_search, self, nullptr);
+    gtk_filter_list_model_set_filter(self->person_filter_model, GTK_FILTER(filter));
 }
 
 static void entry_window_class_init(EntryWindowClass *klass) {
@@ -158,6 +193,9 @@ static void entry_window_class_init(EntryWindowClass *klass) {
     gtk_widget_class_set_template_from_resource(
         widget_class, "/at/julian/persistentdatadatabase/entry/entry_window.ui");
     gtk_widget_class_bind_template_child(widget_class, EntryWindow, person_store);
+    gtk_widget_class_bind_template_child(widget_class, EntryWindow, person_filter_model);
+    gtk_widget_class_bind_template_child(widget_class, EntryWindow, search_entry);
+    gtk_widget_class_bind_template_callback(widget_class, on_search_changed);
     gtk_widget_class_bind_template_callback(widget_class, on_new_clicked);
     gtk_widget_class_bind_template_callback(widget_class, on_setup_cell);
     gtk_widget_class_bind_template_callback(widget_class, on_bind_id_card_number);
