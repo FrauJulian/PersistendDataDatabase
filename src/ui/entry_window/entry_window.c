@@ -14,7 +14,7 @@ static void entry_window_init(EntryWindow *self) {
 }
 
 static void entry_window_class_init(EntryWindowClass *klass) {
-    GtkWidgetClass *widget_class = GTK_WIDGET_CLASS(klass);
+    const auto widget_class = GTK_WIDGET_CLASS(klass);
 
     gtk_widget_class_set_template_from_resource(
         widget_class, "/at/julian/persistentdatadatabase/entry_window/entry_window.ui");
