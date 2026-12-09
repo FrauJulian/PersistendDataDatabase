@@ -54,7 +54,7 @@ static gint64 own_id(const PersonWindow *self) {
     return self->item ? person_item_get_person(self->item)->id : 0;
 }
 
-static const Person *find_person(const PersonWindow *self, gint64 id) {
+static const Person *find_person(const PersonWindow *self, const gint64 id) {
     for (guint i = 0; i < g_list_model_get_n_items(self->persons); i++) {
         g_autoptr(PersonItem) item = g_list_model_get_item(self->persons, i);
         if (person_item_get_person(item)->id == id) return person_item_get_person(item);
@@ -71,7 +71,7 @@ static void build_choices(PersonWindow *self) {
 
     for (guint i = 0; i < g_list_model_get_n_items(self->persons); i++) {
         g_autoptr(PersonItem) item = g_list_model_get_item(self->persons, i);
-        const Person *person = person_item_get_person(item);
+        const auto person = person_item_get_person(item);
         if (person->id == own_id(self)) continue;
         g_autofree char *name = full_name(person);
         g_autofree char *text = g_strdup_printf("%s (%s)", name, person->id_card_number);
@@ -80,7 +80,7 @@ static void build_choices(PersonWindow *self) {
     }
 }
 
-static void setup_dropdown(const PersonWindow *self, GtkDropDown *dropdown, gint64 selected_id) {
+static void setup_dropdown(const PersonWindow *self, GtkDropDown *dropdown, const gint64 selected_id) {
     g_autoptr(GtkExpression) expression = gtk_property_expression_new(GTK_TYPE_STRING_OBJECT, nullptr, "string");
     gtk_drop_down_set_model(dropdown, G_LIST_MODEL(self->choices));
     gtk_drop_down_set_expression(dropdown, expression);
@@ -95,12 +95,12 @@ static void setup_dropdown(const PersonWindow *self, GtkDropDown *dropdown, gint
 }
 
 static gint64 selected_id(const PersonWindow *self, GtkWidget *dropdown) {
-    const guint index = gtk_drop_down_get_selected(GTK_DROP_DOWN(dropdown));
+    const auto index = gtk_drop_down_get_selected(GTK_DROP_DOWN(dropdown));
     return index < self->choice_ids->len ? g_array_index(self->choice_ids, gint64, index) : 0;
 }
 
-static GtkWidget *new_entry(const char *text, const char *placeholder, int width_chars) {
-    GtkWidget *entry = gtk_entry_new();
+static GtkWidget *new_entry(const char *text, const char *placeholder, const int width_chars) {
+    const auto entry = gtk_entry_new();
     gtk_editable_set_text(GTK_EDITABLE(entry), text ? text : "");
     if (placeholder) gtk_entry_set_placeholder_text(GTK_ENTRY(entry), placeholder);
     if (width_chars) gtk_editable_set_width_chars(GTK_EDITABLE(entry), width_chars);
@@ -108,9 +108,9 @@ static GtkWidget *new_entry(const char *text, const char *placeholder, int width
     return entry;
 }
 
-static GtkWidget *labeled(const char *label, GtkWidget *input, gboolean expand) {
-    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
-    GtkWidget *caption = gtk_label_new(label);
+static GtkWidget *labeled(const char *label, GtkWidget *input, const gboolean expand) {
+    const auto box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    const auto caption = gtk_label_new(label);
     gtk_label_set_xalign(GTK_LABEL(caption), 0);
     gtk_widget_add_css_class(caption, "field-label");
     gtk_accessible_update_relation(GTK_ACCESSIBLE(input), GTK_ACCESSIBLE_RELATION_LABELLED_BY, caption, nullptr, -1);
@@ -121,7 +121,7 @@ static GtkWidget *labeled(const char *label, GtkWidget *input, gboolean expand) 
 }
 
 static GtkWidget *remove_button(const char *label) {
-    GtkWidget *button = gtk_button_new_from_icon_name("user-trash-symbolic");
+    const auto button = gtk_button_new_from_icon_name("user-trash-symbolic");
     gtk_widget_add_css_class(button, "flat");
     gtk_widget_set_valign(button, GTK_ALIGN_START);
     gtk_widget_set_tooltip_text(button, label);
@@ -129,15 +129,15 @@ static GtkWidget *remove_button(const char *label) {
     return button;
 }
 
-static GtkWidget *row_of(GtkWidget *child, int spacing) {
-    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, spacing);
+static GtkWidget *row_of(GtkWidget *child, const int spacing) {
+    const auto box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, spacing);
     if (child) gtk_box_append(GTK_BOX(box), child);
     return box;
 }
 
-static void on_remove_address_clicked(GtkButton *button, PersonWindow *self) {
-    AddressRow *row = g_object_get_data(G_OBJECT(button), "row");
-    const gboolean was_main = gtk_check_button_get_active(GTK_CHECK_BUTTON(row->main));
+static void on_remove_address_clicked(GtkButton *button, const PersonWindow *self) {
+    AddressRow *const row = g_object_get_data(G_OBJECT(button), "row");
+    const auto was_main = gtk_check_button_get_active(GTK_CHECK_BUTTON(row->main));
     gtk_box_remove(self->address_list, row->row);
     g_ptr_array_remove(self->address_rows, row);
     if (was_main && self->address_rows->len > 0)
@@ -145,8 +145,8 @@ static void on_remove_address_clicked(GtkButton *button, PersonWindow *self) {
                                     TRUE);
 }
 
-static void add_address_row(PersonWindow *self, const Address *address, gboolean main) {
-    AddressRow *row = g_new0(AddressRow, 1);
+static void add_address_row(PersonWindow *self, const Address *address, const gboolean main) {
+    const auto row = g_new0(AddressRow, 1);
     row->row = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
     gtk_widget_add_css_class(row->row, "form-row");
 
@@ -155,16 +155,16 @@ static void add_address_row(PersonWindow *self, const Address *address, gboolean
         gtk_check_button_set_group(GTK_CHECK_BUTTON(row->main),
                                    GTK_CHECK_BUTTON(((AddressRow *) g_ptr_array_index(self->address_rows, 0))->main));
     gtk_widget_set_hexpand(row->main, TRUE);
-    GtkWidget *remove = remove_button("Adresse entfernen");
+    const auto remove = remove_button("Adresse entfernen");
     g_object_set_data(G_OBJECT(remove), "row", row);
     g_signal_connect(remove, "clicked", G_CALLBACK(on_remove_address_clicked), self);
-    GtkWidget *header = row_of(row->main, 12);
+    const auto header = row_of(row->main, 12);
     gtk_box_append(GTK_BOX(header), remove);
 
     row->street = new_entry(address ? address->street : nullptr, nullptr, 0);
     row->house_number = new_entry(address ? address->house_number : nullptr, nullptr, 6);
     row->supplement = new_entry(address ? address->address_supplement : nullptr, "z. B. Top 4", 10);
-    GtkWidget *first = row_of(labeled("Straße", row->street, TRUE), 12);
+    const auto first = row_of(labeled("Straße", row->street, TRUE), 12);
     gtk_box_append(GTK_BOX(first), labeled("Hausnummer", row->house_number, FALSE));
     gtk_box_append(GTK_BOX(first), labeled("Zusatz", row->supplement, FALSE));
 
@@ -172,7 +172,7 @@ static void add_address_row(PersonWindow *self, const Address *address, gboolean
     row->city = new_entry(address ? address->city : nullptr, nullptr, 0);
     row->country = new_entry(address ? address->country_code : "AT", nullptr, 4);
     gtk_entry_set_max_length(GTK_ENTRY(row->country), 2);
-    GtkWidget *second = row_of(labeled("PLZ", row->postal_code, FALSE), 12);
+    const auto second = row_of(labeled("PLZ", row->postal_code, FALSE), 12);
     gtk_box_append(GTK_BOX(second), labeled("Ort", row->city, TRUE));
     gtk_box_append(GTK_BOX(second), labeled("Land", row->country, FALSE));
 
@@ -184,14 +184,14 @@ static void add_address_row(PersonWindow *self, const Address *address, gboolean
     if (main || self->address_rows->len == 1) gtk_check_button_set_active(GTK_CHECK_BUTTON(row->main), TRUE);
 }
 
-static void on_remove_partnership_clicked(GtkButton *button, PersonWindow *self) {
-    PartnershipRow *row = g_object_get_data(G_OBJECT(button), "row");
+static void on_remove_partnership_clicked(GtkButton *button, const PersonWindow *self) {
+    PartnershipRow *const row = g_object_get_data(G_OBJECT(button), "row");
     gtk_box_remove(self->partnership_list, row->row);
     g_ptr_array_remove(self->partnership_rows, row);
 }
 
 static void add_partnership_row(PersonWindow *self, const Partnership *partnership) {
-    PartnershipRow *row = g_new0(PartnershipRow, 1);
+    const auto row = g_new0(PartnershipRow, 1);
     row->row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
     gtk_widget_add_css_class(row->row, "form-row");
 
@@ -199,7 +199,7 @@ static void add_partnership_row(PersonWindow *self, const Partnership *partnersh
     setup_dropdown(self, GTK_DROP_DOWN(row->partner), partnership ? partnership->partner_id : 0);
     row->start_date = new_entry(partnership ? partnership->start_date : nullptr, "JJJJ-MM-TT", 11);
     row->end_date = new_entry(partnership ? partnership->end_date : nullptr, "JJJJ-MM-TT", 11);
-    GtkWidget *remove = remove_button("Partnerschaft entfernen");
+    const auto remove = remove_button("Partnerschaft entfernen");
     g_object_set_data(G_OBJECT(remove), "row", row);
     g_signal_connect(remove, "clicked", G_CALLBACK(on_remove_partnership_clicked), self);
 
@@ -211,12 +211,12 @@ static void add_partnership_row(PersonWindow *self, const Partnership *partnersh
     g_ptr_array_add(self->partnership_rows, row);
 }
 
-static void on_add_address_clicked(GtkButton *button, PersonWindow *self) {
+static void on_add_address_clicked(const GtkButton *button, PersonWindow *self) {
     add_address_row(self, nullptr, FALSE);
     gtk_widget_grab_focus(((AddressRow *) g_ptr_array_index(self->address_rows, self->address_rows->len - 1))->street);
 }
 
-static void on_add_partnership_clicked(GtkButton *button, PersonWindow *self) {
+static void on_add_partnership_clicked(const GtkButton *button, PersonWindow *self) {
     add_partnership_row(self, nullptr);
 }
 
@@ -258,8 +258,8 @@ static gboolean read_identity(const PersonWindow *self, Person *person) {
     if (!*person->last_name) return fail(self, GTK_WIDGET(self->last_name_entry), "Gib einen Nachnamen ein.");
 
     g_autofree char *ssn = text_of(GTK_WIDGET(self->ssn_entry));
-    const gsize length = strlen(ssn);
-    gboolean digits = length >= 10 && length <= 12;
+    const auto length = strlen(ssn);
+    auto digits = length >= 10 && length <= 12;
     for (gsize i = 0; digits && i < length; i++) digits = g_ascii_isdigit(ssn[i]);
     if (!digits)
         return fail(self, GTK_WIDGET(self->ssn_entry), "Die Sozialversicherungsnummer hat 10 bis 12 Ziffern.");
@@ -273,7 +273,7 @@ static gboolean read_identity(const PersonWindow *self, Person *person) {
 
     for (guint i = 0; i < g_list_model_get_n_items(self->persons); i++) {
         g_autoptr(PersonItem) item = g_list_model_get_item(self->persons, i);
-        const Person *other = person_item_get_person(item);
+        const auto other = person_item_get_person(item);
         if (other->id == person->id) continue;
         if (other->social_security_number == person->social_security_number)
             return fail(self, GTK_WIDGET(self->ssn_entry),
@@ -292,8 +292,8 @@ static gboolean read_identity(const PersonWindow *self, Person *person) {
 static gboolean read_addresses(const PersonWindow *self, Person *person) {
     if (self->address_rows->len == 0) return fail(self, nullptr, "Eine Person braucht mindestens eine Adresse.");
     for (guint i = 0; i < self->address_rows->len; i++) {
-        const AddressRow *row = g_ptr_array_index(self->address_rows, i);
-        Address *address = address_new();
+        const AddressRow *const row = g_ptr_array_index(self->address_rows, i);
+        const auto address = address_new();
         g_ptr_array_add(person->addresses, address);
         address->street = text_of(row->street);
         address->house_number = text_of(row->house_number);
@@ -316,7 +316,7 @@ static gboolean read_addresses(const PersonWindow *self, Person *person) {
 
 static gboolean read_partnerships(const PersonWindow *self, Person *person) {
     for (guint i = 0; i < self->partnership_rows->len; i++) {
-        const PartnershipRow *row = g_ptr_array_index(self->partnership_rows, i);
+        const PartnershipRow *const row = g_ptr_array_index(self->partnership_rows, i);
         Partnership partnership = {.partner_id = selected_id(self, row->partner)};
         g_autofree char *start = text_of(row->start_date);
         g_autofree char *end = text_of(row->end_date);
@@ -338,13 +338,13 @@ static gboolean read_partnerships(const PersonWindow *self, Person *person) {
     return TRUE;
 }
 
-static void on_save_clicked(GtkButton *button, PersonWindow *self) {
+static void on_save_clicked(const GtkButton *button, PersonWindow *self) {
     gtk_widget_set_visible(GTK_WIDGET(self->error_label), FALSE);
     g_autoptr(Person) person = person_new();
     person->id = own_id(self);
     if (!read_identity(self, person) || !read_addresses(self, person) || !read_partnerships(self, person)) return;
 
-    const gboolean saved = self->item ? data_update_person(self->db, person) : data_create_person(self->db, person) != 0;
+    const auto saved = self->item ? data_update_person(self->db, person) : data_create_person(self->db, person) != 0;
     if (!saved) {
         fail(self, nullptr, "Speichern fehlgeschlagen. Die Datenbank hat die Änderung abgelehnt, es wurde nichts geändert.");
         return;
@@ -354,7 +354,7 @@ static void on_save_clicked(GtkButton *button, PersonWindow *self) {
 }
 
 static void fill_form(PersonWindow *self) {
-    const Person *person = self->item ? person_item_get_person(self->item) : nullptr;
+    const auto person = self->item ? person_item_get_person(self->item) : nullptr;
     g_autofree char *name = person ? full_name(person) : g_strdup("Neue Person");
     gtk_label_set_text(self->heading, name);
     gtk_window_set_title(GTK_WINDOW(self), person ? "Person bearbeiten" : "Neue Person");
@@ -381,7 +381,7 @@ static void fill_form(PersonWindow *self) {
 
     g_autoptr(GString) children = g_string_new(nullptr);
     for (guint i = 0; i < person->child_ids->len; i++) {
-        const Person *child = find_person(self, g_array_index(person->child_ids, gint64, i));
+        const auto child = find_person(self, g_array_index(person->child_ids, gint64, i));
         if (!child) continue;
         g_autofree char *child_name = full_name(child);
         if (children->len) g_string_append(children, ", ");
@@ -391,7 +391,7 @@ static void fill_form(PersonWindow *self) {
 }
 
 static void person_window_dispose(GObject *object) {
-    PersonWindow *self = PERSON_WINDOW(object);
+    const auto self = PERSON_WINDOW(object);
     g_clear_object(&self->item);
     g_clear_object(&self->persons);
     g_clear_object(&self->choices);
@@ -434,7 +434,7 @@ static void person_window_class_init(PersonWindowClass *klass) {
 }
 
 PersonWindow *person_window_new(GtkApplication *app, sqlite3 *db, GListModel *persons, PersonItem *item) {
-    PersonWindow *self = g_object_new(PERSON_TYPE_WINDOW, "application", app, nullptr);
+    PersonWindow *const self = g_object_new(PERSON_TYPE_WINDOW, "application", app, nullptr);
     self->db = db;
     self->persons = g_object_ref(persons);
     self->item = item ? g_object_ref(item) : nullptr;

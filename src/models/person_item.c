@@ -20,11 +20,11 @@ static void person_item_init(PersonItem *self) {
 }
 
 PersonItem *person_item_new(Person *person) {
-    PersonItem *self = g_object_new(PERSON_TYPE_ITEM, nullptr);
+    PersonItem *const self = g_object_new(PERSON_TYPE_ITEM, nullptr);
     self->person = person;
     return self;
 }
 
-const Person *person_item_get_person(PersonItem *self) {
+const Person *person_item_get_person(const PersonItem *self) {
     return self->person;
 }

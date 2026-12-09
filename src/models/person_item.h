@@ -7,4 +7,4 @@
 G_DECLARE_FINAL_TYPE(PersonItem, person_item, PERSON, ITEM, GObject)
 
 PersonItem *person_item_new(Person *person);
-const Person *person_item_get_person(PersonItem *self);
+const Person *person_item_get_person(const PersonItem *self);

@@ -5,7 +5,7 @@ static const char *script_sql(const char *script) {
     static GHashTable *cache = nullptr;
     if (!cache) cache = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 
-    const char *sql = g_hash_table_lookup(cache, script);
+    const char *const sql = g_hash_table_lookup(cache, script);
     if (sql) return sql;
 
     g_autofree char *path = g_build_filename("src", "sql_scripts", script, nullptr);
@@ -21,7 +21,7 @@ static const char *script_sql(const char *script) {
 }
 
 static void database_initialize(sqlite3 *db) {
-    const char *sql = script_sql("init.sql");
+    const auto sql = script_sql("init.sql");
     if (!sql) return;
 
     char *errmsg = nullptr;
@@ -32,7 +32,7 @@ static void database_initialize(sqlite3 *db) {
 }
 
 sqlite3 *database_open(const char *path) {
-    const bool existed = g_file_test(path, G_FILE_TEST_EXISTS);
+    const auto existed = g_file_test(path, G_FILE_TEST_EXISTS);
 
     sqlite3 *db = nullptr;
     if (sqlite3_open(path, &db) != SQLITE_OK) {
@@ -55,7 +55,7 @@ sqlite3 *database_open(const char *path) {
 }
 
 sqlite3_stmt *database_prepare(sqlite3 *db, const char *script) {
-    const char *sql = script_sql(script);
+    const auto sql = script_sql(script);
     if (!sql) return nullptr;
 
     sqlite3_stmt *stmt = nullptr;
@@ -68,14 +68,14 @@ sqlite3_stmt *database_prepare(sqlite3 *db, const char *script) {
 
 gboolean database_run(sqlite3 *db, sqlite3_stmt *stmt) {
     if (!stmt) return FALSE;
-    const int rc = sqlite3_step(stmt);
+    const auto rc = sqlite3_step(stmt);
     if (rc != SQLITE_DONE) g_warning("Statement failed: %s", sqlite3_errmsg(db));
     sqlite3_finalize(stmt);
     return rc == SQLITE_DONE;
 }
 
-gboolean database_run_ids(sqlite3 *db, const char *script, gint64 first, gint64 second) {
-    sqlite3_stmt *stmt = database_prepare(db, script);
+gboolean database_run_ids(sqlite3 *db, const char *script, const gint64 first, const gint64 second) {
+    const auto stmt = database_prepare(db, script);
     if (!stmt) return FALSE;
     sqlite3_bind_int64(stmt, 1, first);
     if (sqlite3_bind_parameter_count(stmt) >= 2) sqlite3_bind_int64(stmt, 2, second);
@@ -84,14 +84,14 @@ gboolean database_run_ids(sqlite3 *db, const char *script, gint64 first, gint64 
 
 gint64 database_run_returning_id(sqlite3 *db, sqlite3_stmt *stmt) {
     if (!stmt) return 0;
-    const int rc = sqlite3_step(stmt);
-    const gint64 id = rc == SQLITE_ROW ? sqlite3_column_int64(stmt, 0) : 0;
+    const auto rc = sqlite3_step(stmt);
+    const auto id = rc == SQLITE_ROW ? sqlite3_column_int64(stmt, 0) : 0;
     if (rc != SQLITE_ROW && rc != SQLITE_DONE) g_warning("Statement failed: %s", sqlite3_errmsg(db));
     sqlite3_finalize(stmt);
     return id;
 }
 
-gboolean database_finish_query(sqlite3 *db, sqlite3_stmt *stmt, int rc) {
+gboolean database_finish_query(sqlite3 *db, sqlite3_stmt *stmt, const int rc) {
     if (rc != SQLITE_DONE) g_warning("Query failed: %s", sqlite3_errmsg(db));
     sqlite3_finalize(stmt);
     return rc == SQLITE_DONE;
@@ -101,18 +101,18 @@ gboolean database_begin(sqlite3 *db) {
     return database_run(db, database_prepare(db, "transaction/begin.sql"));
 }
 
-gboolean database_end(sqlite3 *db, gboolean ok) {
+gboolean database_end(sqlite3 *db, const gboolean ok) {
     if (ok && database_run(db, database_prepare(db, "transaction/release.sql"))) return TRUE;
     database_run(db, database_prepare(db, "transaction/rollback.sql"));
     database_run(db, database_prepare(db, "transaction/release.sql"));
     return FALSE;
 }
 
-void database_bind_text(sqlite3_stmt *stmt, int index, const char *text) {
+void database_bind_text(sqlite3_stmt *stmt, const int index, const char *text) {
     sqlite3_bind_text(stmt, index, text, -1, SQLITE_TRANSIENT);
 }
 
-char *database_column_text(sqlite3_stmt *stmt, int column) {
+char *database_column_text(sqlite3_stmt *stmt, const int column) {
     const auto text = (const char *) sqlite3_column_text(stmt, column);
     return text ? g_strdup(text) : nullptr;
 }
