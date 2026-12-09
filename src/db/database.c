@@ -4,7 +4,7 @@
 static void database_initialize(sqlite3 *db) {
     char *sql = nullptr;
     GError *error = nullptr;
-    if (!g_file_get_contents("src/db_scripts/init.sql", &sql, nullptr, &error)) {
+    if (!g_file_get_contents("src/sql_scripts/init.sql", &sql, nullptr, &error)) {
         g_warning("Cannot read schema: %s", error->message);
         g_error_free(error);
         return;
