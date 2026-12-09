@@ -280,6 +280,18 @@ static gboolean write_person_relations(sqlite3 *db, gint64 id, const Person *per
         if (!database_run_ids(db, "person/insert_address.sql", id, g_array_index(address_ids, gint64, i)))
             return FALSE;
     }
+
+    if (!database_run_ids(db, "person/delete_partnerships.sql", id, 0)) return FALSE;
+    for (guint i = 0; person->partnerships && i < person->partnerships->len; i++) {
+        const Partnership *partnership = &g_array_index(person->partnerships, Partnership, i);
+        sqlite3_stmt *stmt = database_prepare(db, "person/insert_partnership.sql");
+        if (!stmt) return FALSE;
+        sqlite3_bind_int64(stmt, 1, MIN(id, partnership->partner_id));
+        sqlite3_bind_int64(stmt, 2, MAX(id, partnership->partner_id));
+        database_bind_text(stmt, 3, partnership->start_date);
+        database_bind_text(stmt, 4, partnership->end_date);
+        if (!database_run(db, stmt)) return FALSE;
+    }
     return TRUE;
 }
 
