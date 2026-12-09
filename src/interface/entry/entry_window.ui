@@ -106,6 +106,12 @@
                     <child>
                       <object class="GtkColumnViewColumn">
                         <property name="title">Stammbaum</property>
+                        <property name="factory">
+                          <object class="GtkSignalListItemFactory">
+                            <signal name="setup" handler="on_setup_tree_cell"/>
+                            <signal name="bind" handler="on_bind_tree"/>
+                          </object>
+                        </property>
                         <property name="fixed-width">120</property>
                       </object>
                     </child>

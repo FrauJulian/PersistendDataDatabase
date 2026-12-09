@@ -4,6 +4,7 @@
 #include "../../models/address.h"
 #include "../../services/data.h"
 #include "../person/person_window.h"
+#include "../tree/tree_window.h"
 
 struct _EntryWindow {
     GtkApplicationWindow parent;
@@ -35,6 +36,23 @@ static void on_new_clicked(const GtkButton *button, EntryWindow *self) {
 static void on_edit_clicked(GtkButton *button, GtkListItem *list_item) {
     const auto self = ENTRY_WINDOW(gtk_widget_get_root(GTK_WIDGET(button)));
     open_person_window(self, PERSON_ITEM(gtk_list_item_get_item(list_item)));
+}
+
+static void on_tree_clicked(GtkButton *button, GtkListItem *list_item) {
+    const auto self = ENTRY_WINDOW(gtk_widget_get_root(GTK_WIDGET(button)));
+    const auto person = person_item_get_person(PERSON_ITEM(gtk_list_item_get_item(list_item)));
+    const auto app = gtk_window_get_application(GTK_WINDOW(self));
+    const auto win = GTK_WINDOW(tree_window_new(app, G_LIST_MODEL(self->person_store), person->id));
+    gtk_window_set_transient_for(win, GTK_WINDOW(self));
+    gtk_window_present(win);
+}
+
+static void on_setup_tree_cell(const GtkSignalListItemFactory *factory, GtkListItem *list_item, const EntryWindow *self) {
+    const auto button = gtk_button_new_from_icon_name("view-grid-symbolic");
+    gtk_widget_set_halign(button, GTK_ALIGN_CENTER);
+    gtk_widget_add_css_class(button, "flat");
+    g_signal_connect(button, "clicked", G_CALLBACK(on_tree_clicked), list_item);
+    gtk_list_item_set_child(list_item, button);
 }
 
 static void on_setup_edit_cell(const GtkSignalListItemFactory *factory, GtkListItem *list_item, const EntryWindow *self) {
@@ -107,6 +125,15 @@ static void on_bind_edit(const GtkSignalListItemFactory *factory, GtkListItem *l
     gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, label, -1);
 }
 
+static void on_bind_tree(const GtkSignalListItemFactory *factory, GtkListItem *list_item, const EntryWindow *self) {
+    const auto person = cell_person(list_item);
+    g_autofree char *first_names = person->first_names ? g_strjoinv(" ", person->first_names) : g_strdup("");
+    g_autofree char *label = g_strdup_printf("Stammbaum von %s %s", first_names, person->last_name);
+    const auto button = gtk_list_item_get_child(list_item);
+    gtk_widget_set_tooltip_text(button, label);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, label, -1);
+}
+
 static void load_persons(const EntryWindow *self) {
     g_autoptr(GListModel) persons = data_get_persons(self->db);
     if (!persons) return;
@@ -140,6 +167,8 @@ static void entry_window_class_init(EntryWindowClass *klass) {
     gtk_widget_class_bind_template_callback(widget_class, on_bind_addresses);
     gtk_widget_class_bind_template_callback(widget_class, on_setup_edit_cell);
     gtk_widget_class_bind_template_callback(widget_class, on_bind_edit);
+    gtk_widget_class_bind_template_callback(widget_class, on_setup_tree_cell);
+    gtk_widget_class_bind_template_callback(widget_class, on_bind_tree);
 }
 
 EntryWindow *entry_window_new(GtkApplication *app, sqlite3 *db) {

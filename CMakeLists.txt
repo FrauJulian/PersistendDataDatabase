@@ -22,12 +22,14 @@ add_custom_command(
         DEPENDS ${RES_XML}
         ${UI_DIR}/entry/entry_window.ui
         ${UI_DIR}/person/person_window.ui
+        ${UI_DIR}/tree/tree_window.ui
         ${UI_DIR}/style.css)
 
 add_executable(PersistentDataDatabase
         src/main.c src/database/database.c src/interface/entry/entry_window.c
         src/interface/person/person_window.c
+        src/interface/tree/tree_window.c
         src/models/person.c src/models/person_item.c src/models/address.c
-        src/services/data.c
+        src/services/data.c src/services/family_tree.c
         ${RES_C})
 target_link_libraries(PersistentDataDatabase PRIVATE PkgConfig::GTK4 PkgConfig::SQLITE3)

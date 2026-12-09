@@ -2,6 +2,7 @@
     <gresource prefix="/at/julian/persistentdatadatabase">
         <file preprocess="xml-stripblanks">entry/entry_window.ui</file>
         <file preprocess="xml-stripblanks">person/person_window.ui</file>
+        <file preprocess="xml-stripblanks">tree/tree_window.ui</file>
         <file>style.css</file>
     </gresource>
 </gresources>

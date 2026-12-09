@@ -61,3 +61,29 @@
     color: @error_color;
     font-weight: 600;
 }
+
+.tree-button {
+    padding: 0;
+    min-height: 0;
+}
+
+.tree-node {
+    min-width: 92px;
+    min-height: 92px;
+    border-radius: 48px;
+    border: 2px solid @borders;
+    background-color: @view_bg_color;
+    color: @theme_fg_color;
+    font-size: 20pt;
+    font-weight: 600;
+}
+
+.tree-node.tree-root {
+    background-color: @theme_selected_bg_color;
+    color: @theme_selected_fg_color;
+    border-color: @theme_selected_bg_color;
+}
+
+.tree-name {
+    font-size: 10pt;
+}

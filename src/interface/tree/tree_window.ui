@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="TreeWindow" parent="GtkApplicationWindow">
+    <property name="title">Stammbaum</property>
+    <property name="default-width">1000</property>
+    <property name="default-height">700</property>
+    <child>
+      <object class="GtkScrolledWindow" id="scroller">
+        <child>
+          <object class="GtkOverlay">
+            <property name="halign">center</property>
+            <property name="valign">start</property>
+            <child>
+              <object class="GtkDrawingArea" id="lines"/>
+            </child>
+            <child type="overlay">
+              <object class="GtkFixed" id="nodes"/>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>
