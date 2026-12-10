@@ -134,12 +134,12 @@
                     </child>
                     <child>
                       <object class="GtkColumnViewColumn">
-                        <property name="title">Bearbeiten</property>
+                        <property name="title">Aktionen</property>
                         <property name="fixed-width">110</property>
                         <property name="factory">
                           <object class="GtkSignalListItemFactory">
-                            <signal name="setup" handler="on_setup_edit_cell"/>
-                            <signal name="bind" handler="on_bind_edit"/>
+                            <signal name="setup" handler="on_setup_actions_cell"/>
+                            <signal name="bind" handler="on_bind_actions"/>
                           </object>
                         </property>
                       </object>

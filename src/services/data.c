@@ -282,7 +282,7 @@ load_partnerships(sqlite3* db, Person* person) {
 }
 
 static gboolean
-load_addresses(sqlite3* db, Person* person) {
+load_addresses(sqlite3* db, const Person* person) {
     const auto stmt = prepare_with_person_id(db, "person/select_addresses.sql", person);
     if (!stmt) {
         return FALSE;

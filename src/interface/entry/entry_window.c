@@ -121,6 +121,45 @@ on_edit_clicked(const GtkButton* button, GtkListItem* list_item) {
 }
 
 static void
+show_delete_failed(GtkWindow* parent) {
+    g_autoptr(GtkAlertDialog) dialog = gtk_alert_dialog_new("Löschen fehlgeschlagen");
+    gtk_alert_dialog_set_detail(dialog, "Die Datenbank hat das Löschen abgelehnt, es wurde nichts geändert.");
+    gtk_alert_dialog_show(dialog, parent);
+}
+
+static void
+on_delete_confirmed(GObject* source, GAsyncResult* result, const gpointer user_data) {
+    g_autoptr(EntryWindow) self = user_data;
+    constexpr int DELETE_BUTTON = 1;
+    if (gtk_alert_dialog_choose_finish(GTK_ALERT_DIALOG(source), result, nullptr) != DELETE_BUTTON) {
+        return;
+    }
+    const auto person_id = *(gint64*)g_object_get_data(source, "person-id");
+    if (!data_delete_person(self->db, person_id)) {
+        show_delete_failed(GTK_WINDOW(self));
+        return;
+    }
+    load_persons(self);
+}
+
+static void
+on_delete_clicked(const GtkButton* button, GtkListItem* list_item) {
+    const auto self = window_of(GTK_WIDGET(button));
+    const auto person = person_of(list_item);
+    g_autofree char* name = person_full_name(person);
+    g_autoptr(GtkAlertDialog) dialog = gtk_alert_dialog_new("%s löschen?", name);
+    gtk_alert_dialog_set_detail(dialog, "Die Person wird dauerhaft gelöscht, mit ihren Eltern-, Kind- und "
+                                        "Partnerschafts-Verknüpfungen. Ihre Adressen bleiben erhalten. "
+                                        "Das kann nicht rückgängig gemacht werden.");
+    const char* const buttons[] = {"Abbrechen", "Löschen", nullptr};
+    gtk_alert_dialog_set_buttons(dialog, buttons);
+    gtk_alert_dialog_set_cancel_button(dialog, 0);
+    gtk_alert_dialog_set_default_button(dialog, 0);
+    g_object_set_data_full(G_OBJECT(dialog), "person-id", g_memdup2(&person->id, sizeof(gint64)), g_free);
+    gtk_alert_dialog_choose(dialog, GTK_WINDOW(self), nullptr, on_delete_confirmed, g_object_ref(self));
+}
+
+static void
 on_tree_clicked(const GtkButton* button, GtkListItem* list_item) {
     open_tree_window(window_of(GTK_WIDGET(button)), person_of(list_item));
 }
@@ -132,18 +171,29 @@ on_setup_cell(const GtkSignalListItemFactory* factory, GtkListItem* list_item, c
     gtk_list_item_set_child(list_item, label);
 }
 
-static void
-setup_icon_button_cell(GtkListItem* list_item, const char* icon_name, const GCallback on_clicked) {
+static GtkWidget*
+new_icon_button(GtkListItem* list_item, const char* icon_name, const GCallback on_clicked) {
     const auto button = gtk_button_new_from_icon_name(icon_name);
     gtk_widget_set_halign(button, GTK_ALIGN_CENTER);
     gtk_widget_add_css_class(button, "flat");
     g_signal_connect(button, "clicked", on_clicked, list_item);
-    gtk_list_item_set_child(list_item, button);
+    return button;
 }
 
 static void
-on_setup_edit_cell(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
-    setup_icon_button_cell(list_item, "document-edit-symbolic", G_CALLBACK(on_edit_clicked));
+setup_icon_button_cell(GtkListItem* list_item, const char* icon_name, const GCallback on_clicked) {
+    gtk_list_item_set_child(list_item, new_icon_button(list_item, icon_name, on_clicked));
+}
+
+static void
+on_setup_actions_cell(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
+    const auto box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    gtk_widget_set_halign(box, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(box), new_icon_button(list_item, "document-edit-symbolic", G_CALLBACK(on_edit_clicked)));
+    const auto delete_button = new_icon_button(list_item, "user-trash-symbolic", G_CALLBACK(on_delete_clicked));
+    gtk_widget_add_css_class(delete_button, "destructive-action");
+    gtk_box_append(GTK_BOX(box), delete_button);
+    gtk_list_item_set_child(list_item, box);
 }
 
 static void
@@ -157,8 +207,7 @@ set_cell_text(GtkListItem* list_item, const char* text) {
 }
 
 static void
-set_button_label(GtkListItem* list_item, const char* label) {
-    const auto button = gtk_list_item_get_child(list_item);
+set_widget_label(GtkWidget* button, const char* label) {
     gtk_widget_set_tooltip_text(button, label);
     gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, label, -1);
 }
@@ -193,17 +242,20 @@ on_bind_addresses(const GtkSignalListItemFactory* factory, GtkListItem* list_ite
 }
 
 static void
-on_bind_edit(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
+on_bind_actions(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
     g_autofree char* name = person_full_name(person_of(list_item));
-    g_autofree char* label = g_strdup_printf("%s bearbeiten", name);
-    set_button_label(list_item, label);
+    g_autofree char* edit_label = g_strdup_printf("%s bearbeiten", name);
+    g_autofree char* delete_label = g_strdup_printf("%s löschen", name);
+    const auto box = gtk_list_item_get_child(list_item);
+    set_widget_label(gtk_widget_get_first_child(box), edit_label);
+    set_widget_label(gtk_widget_get_last_child(box), delete_label);
 }
 
 static void
 on_bind_tree(const GtkSignalListItemFactory* factory, GtkListItem* list_item, const EntryWindow* self) {
     g_autofree char* name = person_full_name(person_of(list_item));
     g_autofree char* label = g_strdup_printf("Stammbaum von %s", name);
-    set_button_label(list_item, label);
+    set_widget_label(gtk_list_item_get_child(list_item), label);
 }
 
 static gboolean
@@ -247,14 +299,14 @@ entry_window_class_init(EntryWindowClass* klass) {
     gtk_widget_class_bind_template_callback(widget_class, on_search_changed);
     gtk_widget_class_bind_template_callback(widget_class, on_new_clicked);
     gtk_widget_class_bind_template_callback(widget_class, on_setup_cell);
-    gtk_widget_class_bind_template_callback(widget_class, on_setup_edit_cell);
+    gtk_widget_class_bind_template_callback(widget_class, on_setup_actions_cell);
     gtk_widget_class_bind_template_callback(widget_class, on_setup_tree_cell);
     gtk_widget_class_bind_template_callback(widget_class, on_bind_id_card_number);
     gtk_widget_class_bind_template_callback(widget_class, on_bind_social_security_number);
     gtk_widget_class_bind_template_callback(widget_class, on_bind_first_names);
     gtk_widget_class_bind_template_callback(widget_class, on_bind_last_name);
     gtk_widget_class_bind_template_callback(widget_class, on_bind_addresses);
-    gtk_widget_class_bind_template_callback(widget_class, on_bind_edit);
+    gtk_widget_class_bind_template_callback(widget_class, on_bind_actions);
     gtk_widget_class_bind_template_callback(widget_class, on_bind_tree);
 }
 
