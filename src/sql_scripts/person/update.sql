@@ -1,6 +1,7 @@
 UPDATE person
-SET last_name_id           = ?1,
-    social_security_number = ?2,
-    id_card_number         = ?3,
-    main_address_id        = ?4
-WHERE id = ?5;
+SET social_security_number = ?1,
+    id_card_number         = ?2,
+    main_address_id        = ?3,
+    birth_date             = ?4,
+    gender_id              = ?5
+WHERE id = ?6;
