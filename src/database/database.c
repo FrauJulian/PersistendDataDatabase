@@ -1,19 +1,9 @@
 #include <glib.h>
 #include "database.h"
 
-static const char*
+static char*
 script_sql(const char* script) {
-    static GHashTable* cache = nullptr;
-    if (!cache) {
-        cache = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
-    }
-
-    const char* const sql = g_hash_table_lookup(cache, script);
-    if (sql) {
-        return sql;
-    }
-
-    g_autofree char* path = g_build_filename("src", "sql_scripts", script, nullptr);
+    g_autofree const char* path = g_build_filename("src", "sql_scripts", script, nullptr);
     char* text = nullptr;
     GError* error = nullptr;
     if (!g_file_get_contents(path, &text, nullptr, &error)) {
@@ -21,22 +11,50 @@ script_sql(const char* script) {
         g_error_free(error);
         return nullptr;
     }
-    g_hash_table_insert(cache, g_strdup(script), text);
     return text;
 }
 
-static void
-database_initialize(sqlite3* db) {
-    const auto sql = script_sql("init.sql");
-    if (!sql) {
-        return;
-    }
+static constexpr int SCHEMA_VERSION = 2;
 
-    char* errmsg = nullptr;
-    if (sqlite3_exec(db, sql, nullptr, nullptr, &errmsg) != SQLITE_OK) {
-        g_warning("Schema failed: %s", errmsg);
-        sqlite3_free(errmsg);
+static gboolean
+run_sql(sqlite3* db, const char* sql) {
+    char* error = nullptr;
+    if (sqlite3_exec(db, sql, nullptr, nullptr, &error) != SQLITE_OK) {
+        g_warning("SQL failed: %s", error);
+        sqlite3_free(error);
+        return FALSE;
     }
+    return TRUE;
+}
+
+static gboolean
+run_script(sqlite3* db, const char* script) {
+    g_autofree const char* sql = script_sql(script);
+    return sql && run_sql(db, sql);
+}
+
+static int
+schema_version(sqlite3* db) {
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db, "PRAGMA user_version;", -1, &stmt, nullptr) != SQLITE_OK) {
+        return -1;
+    }
+    const auto version = sqlite3_step(stmt) == SQLITE_ROW ? sqlite3_column_int(stmt, 0) : -1;
+    sqlite3_finalize(stmt);
+    return version;
+}
+
+static gboolean
+prepare_schema(sqlite3* db, const gboolean existed) {
+    if (!existed) {
+        return run_script(db, "init.sql");
+    }
+    const auto version = schema_version(db);
+    if (version != SCHEMA_VERSION) {
+        g_warning("Unsupported database schema version %d, expected %d", version, SCHEMA_VERSION);
+        return FALSE;
+    }
+    return TRUE;
 }
 
 sqlite3*
@@ -50,14 +68,15 @@ database_open(const char* path) {
         return nullptr;
     }
 
-    if (sqlite3_exec(db, "PRAGMA foreign_keys = ON;", nullptr, nullptr, nullptr) != SQLITE_OK) {
-        g_warning("Cannot enable foreign keys: %s", sqlite3_errmsg(db));
+    if (!prepare_schema(db, existed)) {
         sqlite3_close(db);
         return nullptr;
     }
 
-    if (!existed) {
-        database_initialize(db);
+    if (sqlite3_exec(db, "PRAGMA foreign_keys = ON;", nullptr, nullptr, nullptr) != SQLITE_OK) {
+        g_warning("Cannot enable foreign keys: %s", sqlite3_errmsg(db));
+        sqlite3_close(db);
+        return nullptr;
     }
 
     return db;
@@ -65,7 +84,7 @@ database_open(const char* path) {
 
 sqlite3_stmt*
 database_prepare(sqlite3* db, const char* script) {
-    const auto sql = script_sql(script);
+    g_autofree char* sql = script_sql(script);
     if (!sql) {
         return nullptr;
     }

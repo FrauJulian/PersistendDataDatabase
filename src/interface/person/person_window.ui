@@ -34,6 +34,92 @@
                     <property name="spacing">12</property>
                     <child>
                       <object class="GtkLabel">
+                        <property name="label">Vornamen</property>
+                        <property name="xalign">0</property>
+                        <style>
+                          <class name="section-title"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox" id="first_name_list">
+                        <property name="orientation">vertical</property>
+                        <property name="spacing">12</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton">
+                        <property name="halign">start</property>
+                        <signal name="clicked" handler="on_add_first_name_clicked"/>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="spacing">8</property>
+                            <child>
+                              <object class="GtkImage">
+                                <property name="icon-name">list-add-symbolic</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">Vornamen hinzufügen</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+
+                <child>
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">12</property>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Nachnamen</property>
+                        <property name="xalign">0</property>
+                        <style>
+                          <class name="section-title"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox" id="last_name_list">
+                        <property name="orientation">vertical</property>
+                        <property name="spacing">12</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton">
+                        <property name="halign">start</property>
+                        <signal name="clicked" handler="on_add_last_name_clicked"/>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="spacing">8</property>
+                            <child>
+                              <object class="GtkImage">
+                                <property name="icon-name">list-add-symbolic</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">Nachname hinzufügen</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+
+                <child>
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">12</property>
+                    <child>
+                      <object class="GtkLabel">
                         <property name="label">Person</property>
                         <property name="xalign">0</property>
                         <style>
@@ -52,9 +138,9 @@
                             <property name="spacing">4</property>
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">_Vornamen</property>
+                                <property name="label">_Geburtsdatum</property>
                                 <property name="use-underline">true</property>
-                                <property name="mnemonic-widget">first_names_entry</property>
+                                <property name="mnemonic-widget">birth_date_entry</property>
                                 <property name="xalign">0</property>
                                 <style>
                                   <class name="field-label"/>
@@ -62,8 +148,9 @@
                               </object>
                             </child>
                             <child>
-                              <object class="GtkEntry" id="first_names_entry">
-                                <property name="placeholder-text">z. B. Anna Maria</property>
+                              <object class="GtkEntry" id="birth_date_entry">
+                                <property name="placeholder-text">TT-MM-JJJJ</property>
+                                <property name="max-length">10</property>
                                 <property name="activates-default">true</property>
                               </object>
                             </child>
@@ -79,9 +166,9 @@
                             <property name="spacing">4</property>
                             <child>
                               <object class="GtkLabel">
-                                <property name="label">_Nachname</property>
+                                <property name="label">G_eschlecht</property>
                                 <property name="use-underline">true</property>
-                                <property name="mnemonic-widget">last_name_entry</property>
+                                <property name="mnemonic-widget">gender_dropdown</property>
                                 <property name="xalign">0</property>
                                 <style>
                                   <class name="field-label"/>
@@ -89,8 +176,20 @@
                               </object>
                             </child>
                             <child>
-                              <object class="GtkEntry" id="last_name_entry">
-                                <property name="activates-default">true</property>
+                              <object class="GtkDropDown" id="gender_dropdown">
+                                <property name="selected">5</property>
+                                <property name="model">
+                                  <object class="GtkStringList">
+                                    <items>
+                                      <item>männlich</item>
+                                      <item>weiblich</item>
+                                      <item>divers</item>
+                                      <item>inter</item>
+                                      <item>offen</item>
+                                      <item>keine Angabe</item>
+                                    </items>
+                                  </object>
+                                </property>
                               </object>
                             </child>
                             <layout>
@@ -316,7 +415,8 @@
                 </child>
 
                 <child>
-                  <object class="GtkBox">
+                  <object class="GtkBox" id="children_section">
+                    <property name="visible">false</property>
                     <property name="orientation">vertical</property>
                     <property name="spacing">8</property>
                     <child>
@@ -329,10 +429,12 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel" id="children_label">
-                        <property name="xalign">0</property>
-                        <property name="wrap">true</property>
-                        <property name="selectable">true</property>
+                      <object class="GtkFlowBox" id="children_list">
+                        <property name="selection-mode">none</property>
+                        <property name="homogeneous">true</property>
+                        <property name="column-spacing">12</property>
+                        <property name="row-spacing">12</property>
+                        <property name="max-children-per-line">8</property>
                       </object>
                     </child>
                     <child>

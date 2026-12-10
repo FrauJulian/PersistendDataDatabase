@@ -1,16 +1,22 @@
 #include "person_window.h"
 #include "../../models/address_row.h"
+#include "../../models/name_period.h"
+#include "../../models/name_period_row.h"
 #include "../../models/partnership.h"
 #include "../../models/partnership_row.h"
 #include "../../services/data.h"
+#include "../card/person_card.h"
 
 struct _PersonWindow {
     GtkApplicationWindow parent;
     GtkLabel* heading;
-    GtkLabel* children_label;
+    GtkWidget* children_section;
+    GtkFlowBox* children_list;
     GtkLabel* error_label;
-    GtkEntry* first_names_entry;
-    GtkEntry* last_name_entry;
+    GtkEntry* birth_date_entry;
+    GtkDropDown* gender_dropdown;
+    GtkBox* first_name_list;
+    GtkBox* last_name_list;
     GtkEntry* ssn_entry;
     GtkEntry* id_card_entry;
     GtkDropDown* mother_dropdown;
@@ -22,6 +28,8 @@ struct _PersonWindow {
     PersonItem* item;
     GtkStringList* choices;
     GArray* choice_ids;
+    GPtrArray* first_name_rows;
+    GPtrArray* last_name_rows;
     GPtrArray* address_rows;
     GPtrArray* partnership_rows;
 };
@@ -60,6 +68,21 @@ new_entry(const char* text, const char* placeholder, const int width_chars) {
     return entry;
 }
 
+static char*
+display_date(const char* iso_date) {
+    int year, month, day;
+    if (!iso_date || sscanf(iso_date, "%4d-%2d-%2d", &year, &month, &day) != 3) {
+        return g_strdup(iso_date);
+    }
+    return g_strdup_printf("%02d-%02d-%04d", day, month, year);
+}
+
+static GtkWidget*
+new_date_entry(const char* iso_date) {
+    g_autofree char* text = display_date(iso_date);
+    return new_entry(text, "TT-MM-JJJJ", 11);
+}
+
 static GtkWidget*
 labeled(const char* label, GtkWidget* input, const gboolean expand) {
     const auto caption = gtk_label_new(label);
@@ -95,11 +118,11 @@ new_horizontal_box(GtkWidget* first_child) {
 
 static void
 build_person_choices(PersonWindow* self) {
-    const gint64 no_person = 0;
+    constexpr gint64 NO_PERSON = 0;
     self->choices = gtk_string_list_new(nullptr);
     self->choice_ids = g_array_new(FALSE, FALSE, sizeof(gint64));
     gtk_string_list_append(self->choices, "Keine Angabe");
-    g_array_append_val(self->choice_ids, no_person);
+    g_array_append_val(self->choice_ids, NO_PERSON);
 
     for (guint i = 0; i < g_list_model_get_n_items(self->persons); i++) {
         g_autoptr(PersonItem) item = g_list_model_get_item(self->persons, i);
@@ -219,8 +242,8 @@ add_partnership_row(PersonWindow* self, const Partnership* partnership) {
     const auto row = g_new0(PartnershipRow, 1);
     row->partner = gtk_drop_down_new(nullptr, nullptr);
     setup_person_dropdown(self, GTK_DROP_DOWN(row->partner), partnership ? partnership->partner_id : 0);
-    row->start_date = new_entry(partnership ? partnership->start_date : nullptr, "JJJJ-MM-TT", 11);
-    row->end_date = new_entry(partnership ? partnership->end_date : nullptr, "JJJJ-MM-TT", 11);
+    row->start_date = new_date_entry(partnership ? partnership->start_date : nullptr);
+    row->end_date = new_date_entry(partnership ? partnership->end_date : nullptr);
 
     row->row = new_horizontal_box(labeled("Partner/in", row->partner, TRUE));
     gtk_widget_add_css_class(row->row, "form-row");
@@ -231,6 +254,50 @@ add_partnership_row(PersonWindow* self, const Partnership* partnership) {
 
     gtk_box_append(self->partnership_list, row->row);
     g_ptr_array_add(self->partnership_rows, row);
+}
+
+static GPtrArray*
+name_rows_of(const PersonWindow* self, const GtkWidget* list) {
+    return list == GTK_WIDGET(self->first_name_list) ? self->first_name_rows : self->last_name_rows;
+}
+
+static void
+on_remove_name_clicked(const GtkButton* button, const PersonWindow* self) {
+    NamePeriodRow* const row = g_object_get_data(G_OBJECT(button), "row");
+    const auto list = gtk_widget_get_parent(row->row);
+    const auto rows = name_rows_of(self, list);
+    gtk_box_remove(GTK_BOX(list), row->row);
+    g_ptr_array_remove(rows, row);
+}
+
+static NamePeriodRow*
+add_name_row(PersonWindow* self, GtkBox* list, const NamePeriod* period) {
+    const auto is_first_names = list == self->first_name_list;
+    const auto row = g_new0(NamePeriodRow, 1);
+    row->name = new_entry(period ? period->name : nullptr, is_first_names ? "z. B. Anna Maria" : nullptr, 0);
+    row->start_date = new_date_entry(period ? period->start_date : nullptr);
+    row->end_date = new_date_entry(period ? period->end_date : nullptr);
+
+    row->row = new_horizontal_box(labeled(is_first_names ? "Vornamen" : "Nachname", row->name, TRUE));
+    gtk_widget_add_css_class(row->row, "form-row");
+    gtk_box_append(GTK_BOX(row->row), labeled("Seit", row->start_date, FALSE));
+    gtk_box_append(GTK_BOX(row->row), labeled("Bis", row->end_date, FALSE));
+    gtk_box_append(GTK_BOX(row->row), new_remove_button(is_first_names ? "Vornamen entfernen" : "Nachnamen entfernen",
+                                                        G_CALLBACK(on_remove_name_clicked), row, self));
+
+    gtk_box_append(list, row->row);
+    g_ptr_array_add(name_rows_of(self, GTK_WIDGET(list)), row);
+    return row;
+}
+
+static void
+on_add_first_name_clicked(const GtkButton* button, PersonWindow* self) {
+    gtk_widget_grab_focus(add_name_row(self, self->first_name_list, nullptr)->name);
+}
+
+static void
+on_add_last_name_clicked(const GtkButton* button, PersonWindow* self) {
+    gtk_widget_grab_focus(add_name_row(self, self->last_name_list, nullptr)->name);
 }
 
 static void
@@ -259,12 +326,15 @@ entry_text(const GtkWidget* entry) {
     return g_strstrip(g_strdup(gtk_editable_get_text(GTK_EDITABLE(entry))));
 }
 
-static gboolean
-is_iso_date(const char* text) {
-    int year, month, day;
+static char*
+parse_date(const char* text) {
+    int day, month, year;
     char rest;
-    return strlen(text) == 10 && sscanf(text, "%4d-%2d-%2d%c", &year, &month, &day, &rest) == 3
-           && g_date_valid_dmy(day, month, year);
+    if (strlen(text) != 10 || sscanf(text, "%2d-%2d-%4d%c", &day, &month, &year, &rest) != 3
+        || !g_date_valid_dmy(day, month, year)) {
+        return nullptr;
+    }
+    return g_strdup_printf("%04d-%02d-%02d", year, month, day);
 }
 
 static gboolean
@@ -293,32 +363,134 @@ appears_before(char** words, const int index) {
 }
 
 static gboolean
-read_first_names(const PersonWindow* self, Person* person) {
-    g_autofree char* text = entry_text(GTK_WIDGET(self->first_names_entry));
-    g_auto(GStrv) words = g_strsplit_set(text, " \t", -1);
-    g_autoptr(GStrvBuilder) names = g_strv_builder_new();
-    for (int i = 0; words[i]; i++) {
-        if (!*words[i]) {
-            continue;
-        }
-        if (appears_before(words, i)) {
-            return fail(self, GTK_WIDGET(self->first_names_entry), "Ein Vorname kommt doppelt vor.");
-        }
-        g_strv_builder_add(names, words[i]);
-    }
-    person->first_names = g_strv_builder_end(names);
-    if (!person->first_names[0]) {
-        return fail(self, GTK_WIDGET(self->first_names_entry), "Gib mindestens einen Vornamen ein.");
+read_date(const PersonWindow* self, GtkWidget* entry, char** date) {
+    g_autofree char* text = entry_text(entry);
+    *date = *text ? parse_date(text) : nullptr;
+    if (*text && !*date) {
+        return fail(self, entry, "Das Datum hat die Form TT-MM-JJJJ, z. B. 30-06-2015.");
     }
     return TRUE;
 }
 
 static gboolean
-read_last_name(const PersonWindow* self, Person* person) {
-    person->last_name = entry_text(GTK_WIDGET(self->last_name_entry));
-    if (!*person->last_name) {
-        return fail(self, GTK_WIDGET(self->last_name_entry), "Gib einen Nachnamen ein.");
+read_date_range(const PersonWindow* self, GtkWidget* start_entry, GtkWidget* end_entry, const char* order_error,
+                char** start_date, char** end_date) {
+    if (!read_date(self, start_entry, start_date) || !read_date(self, end_entry, end_date)) {
+        return FALSE;
     }
+    if (*start_date && *end_date && strcmp(*end_date, *start_date) < 0) {
+        return fail(self, end_entry, order_error);
+    }
+    return TRUE;
+}
+
+static gboolean
+read_period_name(const PersonWindow* self, GtkWidget* entry, const gboolean is_first_names, char** name) {
+    g_autofree char* text = entry_text(entry);
+    g_auto(GStrv) words = g_strsplit_set(text, " \t", -1);
+    g_autoptr(GStrvBuilder) builder = g_strv_builder_new();
+    for (int i = 0; words[i]; i++) {
+        if (!*words[i]) {
+            continue;
+        }
+        if (is_first_names && appears_before(words, i)) {
+            return fail(self, entry, "Ein Vorname kommt doppelt vor.");
+        }
+        g_strv_builder_add(builder, words[i]);
+    }
+    g_auto(GStrv) parts = g_strv_builder_end(builder);
+    if (!parts[0]) {
+        return fail(self, entry, is_first_names ? "Gib mindestens einen Vornamen ein." : "Gib einen Nachnamen ein.");
+    }
+    *name = g_strjoinv(" ", parts);
+    return TRUE;
+}
+
+static gboolean
+read_name_period(const PersonWindow* self, const NamePeriodRow* row, const gboolean is_first_names,
+                 NamePeriod* period) {
+    g_autofree char* name = nullptr;
+    g_autofree char* start_date = nullptr;
+    g_autofree char* end_date = nullptr;
+    if (!read_period_name(self, row->name, is_first_names, &name)
+        || !read_date_range(self, row->start_date, row->end_date, "Das Bis-Datum liegt vor dem Seit-Datum.",
+                            &start_date, &end_date)) {
+        return FALSE;
+    }
+    period->name = g_steal_pointer(&name);
+    period->start_date = g_steal_pointer(&start_date);
+    period->end_date = g_steal_pointer(&end_date);
+    return TRUE;
+}
+
+static gboolean
+check_one_current_name(const PersonWindow* self, const GPtrArray* rows, const GArray* periods,
+                       const gboolean is_first_names) {
+    const NamePeriodRow* current = nullptr;
+    for (guint i = 0; i < periods->len; i++) {
+        if (g_array_index(periods, NamePeriod, i).end_date) {
+            continue;
+        }
+        const NamePeriodRow* const row = g_ptr_array_index(rows, i);
+        if (current) {
+            return fail(self, row->end_date,
+                        is_first_names ? "Nur die aktuellen Vornamen dürfen ohne Bis-Datum sein."
+                                       : "Nur der aktuelle Nachname darf ohne Bis-Datum sein.");
+        }
+        current = row;
+    }
+    if (!current) {
+        const NamePeriodRow* const first_row = g_ptr_array_index(rows, 0);
+        return fail(self, first_row->end_date,
+                    is_first_names ? "Lass bei den aktuellen Vornamen das Bis-Datum leer."
+                                   : "Lass beim aktuellen Nachnamen das Bis-Datum leer.");
+    }
+    return TRUE;
+}
+
+static gboolean
+read_name_periods(const PersonWindow* self, const GPtrArray* rows, const gboolean is_first_names, GArray* periods) {
+    if (rows->len == 0) {
+        return fail(self, nullptr, is_first_names ? "Gib mindestens einen Vornamen ein." : "Gib einen Nachnamen ein.");
+    }
+    for (guint i = 0; i < rows->len; i++) {
+        NamePeriod period = {};
+        if (!read_name_period(self, g_ptr_array_index(rows, i), is_first_names, &period)) {
+            return FALSE;
+        }
+        g_array_append_val(periods, period);
+    }
+    return check_one_current_name(self, rows, periods, is_first_names);
+}
+
+static char*
+today_iso_date(void) {
+    g_autoptr(GDateTime) now = g_date_time_new_now_local();
+    return g_date_time_format(now, "%Y-%m-%d");
+}
+
+static gboolean
+read_birth_date(const PersonWindow* self, Person* person) {
+    const auto entry = GTK_WIDGET(self->birth_date_entry);
+    g_autofree char* text = entry_text(entry);
+    if (!*text) {
+        return fail(self, entry, "Gib das Geburtsdatum ein.");
+    }
+    g_autofree char* date = parse_date(text);
+    if (!date) {
+        return fail(self, entry, "Das Geburtsdatum hat die Form TT-MM-JJJJ, z. B. 23-04-1990.");
+    }
+    g_autofree char* today = today_iso_date();
+    if (strcmp(date, today) > 0) {
+        return fail(self, entry, "Das Geburtsdatum liegt in der Zukunft.");
+    }
+    person->birth_date = g_steal_pointer(&date);
+    return TRUE;
+}
+
+static gboolean
+read_gender(const PersonWindow* self, Person* person) {
+    person->gender = (Gender)(gtk_drop_down_get_selected(self->gender_dropdown) + GENDER_MALE);
     return TRUE;
 }
 
@@ -434,26 +606,20 @@ has_partner(const Person* person, const gint64 partner_id) {
 static gboolean
 read_partnership(const PersonWindow* self, const PartnershipRow* row, const Person* person, Partnership* partnership) {
     partnership->partner_id = selected_person_id(self, row->partner);
-    g_autofree char* start = entry_text(row->start_date);
-    g_autofree char* end = entry_text(row->end_date);
-
+    g_autofree char* start_date = nullptr;
+    g_autofree char* end_date = nullptr;
     if (!partnership->partner_id) {
         return fail(self, row->partner, "Wähle die Partnerin oder den Partner aus.");
     }
     if (has_partner(person, partnership->partner_id)) {
         return fail(self, row->partner, "Diese Partnerschaft ist schon eingetragen.");
     }
-    if (*start && !is_iso_date(start)) {
-        return fail(self, row->start_date, "Das Datum hat die Form JJJJ-MM-TT, z. B. 2015-06-30.");
+    if (!read_date_range(self, row->start_date, row->end_date, "Das Ende liegt vor dem Beginn der Partnerschaft.",
+                         &start_date, &end_date)) {
+        return FALSE;
     }
-    if (*end && !is_iso_date(end)) {
-        return fail(self, row->end_date, "Das Datum hat die Form JJJJ-MM-TT, z. B. 2015-06-30.");
-    }
-    if (*start && *end && strcmp(end, start) < 0) {
-        return fail(self, row->end_date, "Das Ende liegt vor dem Beginn der Partnerschaft.");
-    }
-    partnership->start_date = *start ? g_steal_pointer(&start) : nullptr;
-    partnership->end_date = *end ? g_steal_pointer(&end) : nullptr;
+    partnership->start_date = g_steal_pointer(&start_date);
+    partnership->end_date = g_steal_pointer(&end_date);
     return TRUE;
 }
 
@@ -471,7 +637,9 @@ read_partnerships(const PersonWindow* self, Person* person) {
 
 static gboolean
 read_form(const PersonWindow* self, Person* person) {
-    return read_first_names(self, person) && read_last_name(self, person) && read_social_security_number(self, person)
+    return read_name_periods(self, self->first_name_rows, TRUE, person->first_name_periods)
+           && read_name_periods(self, self->last_name_rows, FALSE, person->last_name_periods)
+           && read_birth_date(self, person) && read_gender(self, person) && read_social_security_number(self, person)
            && read_id_card_number(self, person) && check_numbers_are_unique(self, person) && read_parents(self, person)
            && read_addresses(self, person) && read_partnerships(self, person);
 }
@@ -501,32 +669,69 @@ on_save_clicked(const GtkButton* button, PersonWindow* self) {
     gtk_window_destroy(GTK_WINDOW(self));
 }
 
-static char*
-children_text(const PersonWindow* self, const Person* person) {
-    const auto text = g_string_new(nullptr);
+static PersonItem*
+find_person_item(GListModel* persons, const gint64 person_id) {
+    for (guint i = 0; i < g_list_model_get_n_items(persons); i++) {
+        g_autoptr(PersonItem) item = g_list_model_get_item(persons, i);
+        if (person_item_get_person(item)->id == person_id) {
+            return g_steal_pointer(&item);
+        }
+    }
+    return nullptr;
+}
+
+static void
+on_child_saved(const PersonWindow* child, PersonWindow* self) {
+    g_signal_emit(self, saved_signal, 0);
+}
+
+static void
+on_child_clicked(const GtkButton* button, PersonWindow* self) {
+    const auto child_id = *(gint64*)g_object_get_data(G_OBJECT(button), "person-id");
+    g_autoptr(PersonItem) item = find_person_item(self->persons, child_id);
+    if (!item) {
+        return;
+    }
+    const auto app = gtk_window_get_application(GTK_WINDOW(self));
+    const auto window = GTK_WINDOW(person_window_new(app, self->db, self->persons, item));
+    g_signal_connect_object(window, "saved", G_CALLBACK(on_child_saved), self, G_CONNECT_DEFAULT);
+    gtk_window_set_transient_for(window, GTK_WINDOW(self));
+    gtk_window_set_modal(window, TRUE);
+    gtk_window_present(window);
+}
+
+static void
+fill_children(PersonWindow* self, const Person* person) {
+    guint count = 0;
     for (guint i = 0; i < person->child_ids->len; i++) {
         const auto child = person_item_find(self->persons, g_array_index(person->child_ids, gint64, i));
         if (!child) {
             continue;
         }
-        g_autofree char* name = person_full_name(child);
-        if (text->len) {
-            g_string_append(text, ", ");
-        }
-        g_string_append(text, name);
+        const auto card = person_card_new(child, FALSE);
+        g_signal_connect(card, "clicked", G_CALLBACK(on_child_clicked), self);
+        gtk_flow_box_append(self->children_list, card);
+        count++;
     }
-    if (!text->len) {
-        g_string_append(text, "Keine");
+    gtk_widget_set_visible(self->children_section, count > 0);
+}
+
+static void
+fill_names(PersonWindow* self, const Person* person) {
+    for (guint i = 0; i < person->first_name_periods->len; i++) {
+        add_name_row(self, self->first_name_list, &g_array_index(person->first_name_periods, NamePeriod, i));
     }
-    return g_string_free(text, FALSE);
+    for (guint i = 0; i < person->last_name_periods->len; i++) {
+        add_name_row(self, self->last_name_list, &g_array_index(person->last_name_periods, NamePeriod, i));
+    }
 }
 
 static void
 fill_identity(const PersonWindow* self, const Person* person) {
-    g_autofree char* first_names = person_first_names(person);
     g_autofree char* ssn = g_strdup_printf("%" G_GINT64_FORMAT, person->social_security_number);
-    gtk_editable_set_text(GTK_EDITABLE(self->first_names_entry), first_names);
-    gtk_editable_set_text(GTK_EDITABLE(self->last_name_entry), person->last_name);
+    g_autofree char* birth_date = display_date(person->birth_date);
+    gtk_editable_set_text(GTK_EDITABLE(self->birth_date_entry), birth_date ? birth_date : "");
+    gtk_drop_down_set_selected(self->gender_dropdown, person->gender - GENDER_MALE);
     gtk_editable_set_text(GTK_EDITABLE(self->ssn_entry), ssn);
     gtk_editable_set_text(GTK_EDITABLE(self->id_card_entry), person->id_card_number);
 }
@@ -539,8 +744,7 @@ fill_relations(PersonWindow* self, const Person* person) {
     for (guint i = 0; i < person->partnerships->len; i++) {
         add_partnership_row(self, &g_array_index(person->partnerships, Partnership, i));
     }
-    g_autofree char* children = children_text(self, person);
-    gtk_label_set_text(self->children_label, children);
+    fill_children(self, person);
 }
 
 static void
@@ -553,10 +757,12 @@ fill_form(PersonWindow* self) {
     setup_person_dropdown(self, self->mother_dropdown, person ? person->mother_id : 0);
     setup_person_dropdown(self, self->father_dropdown, person ? person->father_id : 0);
     if (!person) {
+        add_name_row(self, self->first_name_list, nullptr);
+        add_name_row(self, self->last_name_list, nullptr);
         add_address_row(self, nullptr, TRUE);
-        gtk_label_set_text(self->children_label, "Keine");
         return;
     }
+    fill_names(self, person);
     fill_identity(self, person);
     fill_relations(self, person);
 }
@@ -568,6 +774,8 @@ person_window_dispose(GObject* object) {
     g_clear_object(&self->persons);
     g_clear_object(&self->choices);
     g_clear_pointer(&self->choice_ids, g_array_unref);
+    g_clear_pointer(&self->first_name_rows, g_ptr_array_unref);
+    g_clear_pointer(&self->last_name_rows, g_ptr_array_unref);
     g_clear_pointer(&self->address_rows, g_ptr_array_unref);
     g_clear_pointer(&self->partnership_rows, g_ptr_array_unref);
     G_OBJECT_CLASS(person_window_parent_class)->dispose(object);
@@ -576,6 +784,8 @@ person_window_dispose(GObject* object) {
 static void
 person_window_init(PersonWindow* self) {
     gtk_widget_init_template(GTK_WIDGET(self));
+    self->first_name_rows = g_ptr_array_new_with_free_func(g_free);
+    self->last_name_rows = g_ptr_array_new_with_free_func(g_free);
     self->address_rows = g_ptr_array_new_with_free_func(g_free);
     self->partnership_rows = g_ptr_array_new_with_free_func(g_free);
 }
@@ -592,10 +802,13 @@ person_window_class_init(PersonWindowClass* klass) {
     gtk_widget_class_set_template_from_resource(widget_class, "/at/julian/persistentdatadatabase/person/"
                                                               "person_window.ui");
     gtk_widget_class_bind_template_child(widget_class, PersonWindow, heading);
-    gtk_widget_class_bind_template_child(widget_class, PersonWindow, children_label);
+    gtk_widget_class_bind_template_child(widget_class, PersonWindow, children_section);
+    gtk_widget_class_bind_template_child(widget_class, PersonWindow, children_list);
     gtk_widget_class_bind_template_child(widget_class, PersonWindow, error_label);
-    gtk_widget_class_bind_template_child(widget_class, PersonWindow, first_names_entry);
-    gtk_widget_class_bind_template_child(widget_class, PersonWindow, last_name_entry);
+    gtk_widget_class_bind_template_child(widget_class, PersonWindow, birth_date_entry);
+    gtk_widget_class_bind_template_child(widget_class, PersonWindow, gender_dropdown);
+    gtk_widget_class_bind_template_child(widget_class, PersonWindow, first_name_list);
+    gtk_widget_class_bind_template_child(widget_class, PersonWindow, last_name_list);
     gtk_widget_class_bind_template_child(widget_class, PersonWindow, ssn_entry);
     gtk_widget_class_bind_template_child(widget_class, PersonWindow, id_card_entry);
     gtk_widget_class_bind_template_child(widget_class, PersonWindow, mother_dropdown);
@@ -603,6 +816,8 @@ person_window_class_init(PersonWindowClass* klass) {
     gtk_widget_class_bind_template_child(widget_class, PersonWindow, address_list);
     gtk_widget_class_bind_template_child(widget_class, PersonWindow, partnership_list);
 
+    gtk_widget_class_bind_template_callback(widget_class, on_add_first_name_clicked);
+    gtk_widget_class_bind_template_callback(widget_class, on_add_last_name_clicked);
     gtk_widget_class_bind_template_callback(widget_class, on_add_address_clicked);
     gtk_widget_class_bind_template_callback(widget_class, on_add_partnership_clicked);
     gtk_widget_class_bind_template_callback(widget_class, on_save_clicked);
@@ -616,6 +831,9 @@ person_window_new(GtkApplication* app, sqlite3* db, GListModel* persons, PersonI
     self->item = item ? g_object_ref(item) : nullptr;
     build_person_choices(self);
     fill_form(self);
-    gtk_widget_grab_focus(GTK_WIDGET(self->first_names_entry));
+    if (self->first_name_rows->len > 0) {
+        const NamePeriodRow* const first_row = g_ptr_array_index(self->first_name_rows, 0);
+        gtk_widget_grab_focus(first_row->name);
+    }
     return self;
 }

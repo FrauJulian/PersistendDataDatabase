@@ -3,6 +3,8 @@
 #include "../models/address_column.h"
 #include "../models/address_keys.h"
 #include "../models/address_param.h"
+#include "../models/gender.h"
+#include "../models/name_period.h"
 #include "../models/partnership.h"
 #include "../models/person_column.h"
 #include "../models/person_item.h"
@@ -174,27 +176,58 @@ data_delete_address(sqlite3* db, const gint64 id) {
 }
 
 static sqlite3_stmt*
-prepare_with_person_id(sqlite3* db, const char* script, const Person* person) {
+prepare_with_id(sqlite3* db, const char* script, const gint64 id) {
     const auto stmt = database_prepare(db, script);
     if (stmt) {
-        sqlite3_bind_int64(stmt, 1, person->id);
+        sqlite3_bind_int64(stmt, 1, id);
     }
     return stmt;
 }
 
+static sqlite3_stmt*
+prepare_with_person_id(sqlite3* db, const char* script, const Person* person) {
+    return prepare_with_id(db, script, person->id);
+}
+
 static gboolean
-load_first_names(sqlite3* db, Person* person) {
-    const auto stmt = prepare_with_person_id(db, "person/select_first_names.sql", person);
+load_name_periods(sqlite3* db, const char* script, const Person* person, GArray* periods) {
+    const auto stmt = prepare_with_person_id(db, script, person);
     if (!stmt) {
         return FALSE;
     }
-    g_autoptr(GStrvBuilder) names = g_strv_builder_new();
     int status;
     while ((status = sqlite3_step(stmt)) == SQLITE_ROW) {
-        g_strv_builder_add(names, (const char*)sqlite3_column_text(stmt, 0));
+        const NamePeriod period = {
+            .name = database_column_text(stmt, 0),
+            .start_date = database_column_text(stmt, 1),
+            .end_date = database_column_text(stmt, 2),
+        };
+        g_array_append_val(periods, period);
     }
-    person->first_names = g_strv_builder_end(names);
     return database_finish_query(db, stmt, status);
+}
+
+static const char*
+current_name(const GArray* periods) {
+    for (guint i = 0; i < periods->len; i++) {
+        const auto period = &g_array_index(periods, NamePeriod, i);
+        if (!period->end_date) {
+            return period->name;
+        }
+    }
+    return nullptr;
+}
+
+static gboolean
+load_names(sqlite3* db, Person* person) {
+    if (!load_name_periods(db, "person/select_first_name_periods.sql", person, person->first_name_periods)
+        || !load_name_periods(db, "person/select_last_name_periods.sql", person, person->last_name_periods)) {
+        return FALSE;
+    }
+    const auto first_names = current_name(person->first_name_periods);
+    person->first_names = first_names ? g_strsplit(first_names, " ", -1) : g_new0(char*, 1);
+    person->last_name = g_strdup(current_name(person->last_name_periods));
+    return TRUE;
 }
 
 static gboolean
@@ -263,7 +296,7 @@ load_addresses(sqlite3* db, Person* person) {
 
 static gboolean
 load_relations(sqlite3* db, Person* person) {
-    return load_first_names(db, person) && load_parents(db, person) && load_children(db, person)
+    return load_names(db, person) && load_parents(db, person) && load_children(db, person)
            && load_partnerships(db, person) && load_addresses(db, person);
 }
 
@@ -281,9 +314,10 @@ static Person*
 person_from_row(sqlite3* db, sqlite3_stmt* stmt) {
     const auto person = person_new();
     person->id = sqlite3_column_int64(stmt, PERSON_COLUMN_ID);
-    person->last_name = database_column_text(stmt, PERSON_COLUMN_LAST_NAME);
     person->social_security_number = sqlite3_column_int64(stmt, PERSON_COLUMN_SOCIAL_SECURITY_NUMBER);
     person->id_card_number = database_column_text(stmt, PERSON_COLUMN_ID_CARD_NUMBER);
+    person->birth_date = database_column_text(stmt, PERSON_COLUMN_BIRTH_DATE);
+    person->gender = (Gender)sqlite3_column_int(stmt, PERSON_COLUMN_GENDER);
     if (!load_relations(db, person)) {
         person_free(person);
         return nullptr;
@@ -348,19 +382,67 @@ save_new_addresses(sqlite3* db, const Person* person) {
     return ids;
 }
 
+static void
+bind_period_dates(sqlite3_stmt* stmt, const int first_index, const NamePeriod* period) {
+    database_bind_text(stmt, first_index, period->start_date);
+    database_bind_text(stmt, first_index + 1, period->end_date);
+}
+
 static gboolean
-write_first_names(sqlite3* db, const gint64 id, const Person* person) {
-    if (!person->first_names || !person->first_names[0]) {
-        g_warning("Missing first name");
+write_first_name_period(sqlite3* db, const gint64 id, const NamePeriod* period) {
+    const auto stmt = prepare_with_id(db, "person/insert_first_name_period.sql", id);
+    if (!stmt) {
         return FALSE;
     }
-    if (!database_run_ids(db, "person/delete_first_names.sql", id, 0)) {
+    bind_period_dates(stmt, 2, period);
+    const auto period_id = database_run_returning_id(db, stmt);
+    if (!period_id) {
         return FALSE;
     }
-    for (int i = 0; person->first_names[i]; i++) {
-        const auto name_id = find_or_create_id(db, "first name", "lookup/first_name.sql", person->first_names[i], 0);
+    g_auto(GStrv) names = g_strsplit(period->name, " ", -1);
+    for (int i = 0; names[i]; i++) {
+        const auto name_id = find_or_create_id(db, "first name", "lookup/first_name.sql", names[i], 0);
         const auto position = i + 1;
-        if (!name_id || !run_with_three_ids(db, "person/insert_first_name.sql", id, name_id, position)) {
+        if (!name_id
+            || !run_with_three_ids(db, "person/insert_first_name_period_name.sql", period_id, name_id, position)) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+static gboolean
+write_last_name_period(sqlite3* db, const gint64 id, const NamePeriod* period) {
+    const auto name_id = find_or_create_id(db, "last name", "lookup/last_name.sql", period->name, 0);
+    if (!name_id) {
+        return FALSE;
+    }
+    const auto stmt = prepare_with_id(db, "person/insert_last_name_period.sql", id);
+    if (!stmt) {
+        return FALSE;
+    }
+    sqlite3_bind_int64(stmt, 2, name_id);
+    bind_period_dates(stmt, 3, period);
+    return database_run(db, stmt);
+}
+
+static gboolean
+write_names(sqlite3* db, const gint64 id, const Person* person) {
+    if (!current_name(person->first_name_periods) || !current_name(person->last_name_periods)) {
+        g_warning("Missing current first or last name");
+        return FALSE;
+    }
+    if (!database_run_ids(db, "person/delete_first_name_periods.sql", id, 0)
+        || !database_run_ids(db, "person/delete_last_name_periods.sql", id, 0)) {
+        return FALSE;
+    }
+    for (guint i = 0; i < person->first_name_periods->len; i++) {
+        if (!write_first_name_period(db, id, &g_array_index(person->first_name_periods, NamePeriod, i))) {
+            return FALSE;
+        }
+    }
+    for (guint i = 0; i < person->last_name_periods->len; i++) {
+        if (!write_last_name_period(db, id, &g_array_index(person->last_name_periods, NamePeriod, i))) {
             return FALSE;
         }
     }
@@ -420,25 +502,22 @@ write_partnerships(sqlite3* db, const gint64 id, const Person* person) {
 
 static gboolean
 write_relations(sqlite3* db, const gint64 id, const Person* person, const GArray* address_ids) {
-    return write_first_names(db, id, person) && write_parents(db, id, person) && write_addresses(db, id, address_ids)
+    return write_names(db, id, person) && write_parents(db, id, person) && write_addresses(db, id, address_ids)
            && write_partnerships(db, id, person);
 }
 
 static sqlite3_stmt*
 prepare_person_statement(sqlite3* db, const char* script, const Person* person, const GArray* address_ids) {
-    const auto last_name_id = find_or_create_id(db, "last name", "lookup/last_name.sql", person->last_name, 0);
-    if (!last_name_id) {
-        return nullptr;
-    }
     const auto stmt = database_prepare(db, script);
     if (!stmt) {
         return nullptr;
     }
     const auto main_address_id = g_array_index(address_ids, gint64, person->main_address_index);
-    sqlite3_bind_int64(stmt, PERSON_PARAM_LAST_NAME_ID, last_name_id);
     sqlite3_bind_int64(stmt, PERSON_PARAM_SOCIAL_SECURITY_NUMBER, person->social_security_number);
     database_bind_text(stmt, PERSON_PARAM_ID_CARD_NUMBER, person->id_card_number);
     sqlite3_bind_int64(stmt, PERSON_PARAM_MAIN_ADDRESS_ID, main_address_id);
+    database_bind_text(stmt, PERSON_PARAM_BIRTH_DATE, person->birth_date);
+    sqlite3_bind_int(stmt, PERSON_PARAM_GENDER, person->gender);
     return stmt;
 }
 

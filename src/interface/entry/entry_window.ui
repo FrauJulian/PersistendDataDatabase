@@ -25,7 +25,7 @@
             </child>
             <child>
               <object class="GtkSearchEntry" id="search_entry">
-                <property name="placeholder-text">Name, Adresse, IDNR oder SVNR</property>
+                <property name="placeholder-text">Term</property>
                 <property name="width-chars">32</property>
                 <property name="valign">center</property>
                 <signal name="search-changed" handler="on_search_changed"/>

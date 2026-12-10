@@ -1,6 +1,7 @@
 #pragma once
 
 #include <glib.h>
+#include "gender.h"
 
 typedef struct {
     gint64 id;
@@ -8,6 +9,10 @@ typedef struct {
     char* last_name;
     gint64 social_security_number;
     char* id_card_number;
+    char* birth_date;
+    Gender gender;
+    GArray* first_name_periods;
+    GArray* last_name_periods;
     gint64 mother_id;
     gint64 father_id;
     GArray* child_ids;
