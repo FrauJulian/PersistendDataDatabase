@@ -59,9 +59,7 @@ CREATE TABLE IF NOT EXISTS person (
     social_security_number INTEGER NOT NULL UNIQUE CHECK (social_security_number BETWEEN 1000000000 AND 999999999999),
     id_card_number         TEXT NOT NULL UNIQUE CHECK (id_card_number <> ''),
     birth_date             TEXT CHECK (birth_date IS NULL OR birth_date = date(birth_date)),
-    gender_id              INTEGER NOT NULL REFERENCES gender (id),
-    main_address_id        INTEGER NOT NULL,
-    FOREIGN KEY (id, main_address_id) REFERENCES person_address (person_id, address_id) DEFERRABLE INITIALLY DEFERRED
+    gender_id              INTEGER NOT NULL REFERENCES gender (id)
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS first_name_period (
@@ -98,10 +96,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS last_name_period_current_idx ON last_name_peri
 CREATE TABLE IF NOT EXISTS person_address (
     person_id  INTEGER NOT NULL REFERENCES person (id) ON DELETE CASCADE,
     address_id INTEGER NOT NULL REFERENCES address (id),
+    is_main    INTEGER NOT NULL DEFAULT 0 CHECK (is_main IN (0, 1)),
     PRIMARY KEY (person_id, address_id)
 ) STRICT;
 
 CREATE INDEX IF NOT EXISTS person_address_address_idx ON person_address (address_id);
+CREATE UNIQUE INDEX IF NOT EXISTS person_address_main_idx ON person_address (person_id) WHERE is_main = 1;
 
 CREATE TABLE IF NOT EXISTS parent_child (
     child_id  INTEGER NOT NULL REFERENCES person (id) ON DELETE CASCADE,
@@ -157,5 +157,3 @@ SELECT a.id,
   JOIN street s       ON s.id  = a.street_id
   JOIN city c         ON c.id  = a.city_id
   JOIN country co     ON co.id = c.country_id;
-
-PRAGMA user_version = 2;

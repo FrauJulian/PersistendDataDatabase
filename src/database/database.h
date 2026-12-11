@@ -15,10 +15,6 @@ gint64 database_run_returning_id(sqlite3* db, sqlite3_stmt* stmt);
 
 gboolean database_finish_query(sqlite3* db, sqlite3_stmt* stmt, int status);
 
-gboolean database_begin(sqlite3* db);
-
-gboolean database_end(sqlite3* db, gboolean success);
-
 void database_bind_text(sqlite3_stmt* stmt, int index, const char* text);
 
 char* database_column_text(sqlite3_stmt* stmt, int column);

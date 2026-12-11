@@ -43,16 +43,14 @@ Start the program from the project root. It reads its SQL from `src/sql_scripts/
 ./build/PersistentDataDatabase.exe
 ```
 
-On the first start the app creates `database.db` from `src/sql_scripts/init.sql`. The file is listed in `.gitignore`.
-
-The database schema has a version number (`PRAGMA user_version`, currently 2). The app refuses to open a `database.db` with a different version and prints a warning. There is no automatic migration, so delete an outdated file and let the app create a new one.
+On every start the app runs `src/sql_scripts/init.sql`, which creates any missing tables and views in `database.db`. It does not change tables that already exist, so after a schema change delete the old file and let the app create a new one. The file is listed in `.gitignore`.
 
 ## Project layout
 
 | Path | Contents |
 | --- | --- |
 | `src/main.c` | Opens the database and starts the GTK application |
-| `src/database/` | Opening the database, schema check, loading and running SQL scripts |
+| `src/database/` | Opening the database, creating the schema, loading and running SQL scripts |
 | `src/services/` | Reading and writing people and addresses (`data.c`), family tree layout (`family_tree.c`) |
 | `src/models/` | Data structs and enums, one type per header |
 | `src/interface/` | Windows (`entry`, `person`, `tree`), the shared person card, `.ui` templates and `style.css` |

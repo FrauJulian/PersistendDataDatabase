@@ -14,8 +14,6 @@ script_sql(const char* script) {
     return text;
 }
 
-static constexpr int SCHEMA_VERSION = 2;
-
 static gboolean
 run_sql(sqlite3* db, const char* sql) {
     char* error = nullptr;
@@ -33,34 +31,8 @@ run_script(sqlite3* db, const char* script) {
     return sql && run_sql(db, sql);
 }
 
-static int
-schema_version(sqlite3* db) {
-    sqlite3_stmt* stmt = nullptr;
-    if (sqlite3_prepare_v2(db, "PRAGMA user_version;", -1, &stmt, nullptr) != SQLITE_OK) {
-        return -1;
-    }
-    const auto version = sqlite3_step(stmt) == SQLITE_ROW ? sqlite3_column_int(stmt, 0) : -1;
-    sqlite3_finalize(stmt);
-    return version;
-}
-
-static gboolean
-prepare_schema(sqlite3* db, const gboolean existed) {
-    if (!existed) {
-        return run_script(db, "init.sql");
-    }
-    const auto version = schema_version(db);
-    if (version != SCHEMA_VERSION) {
-        g_warning("Unsupported database schema version %d, expected %d", version, SCHEMA_VERSION);
-        return FALSE;
-    }
-    return TRUE;
-}
-
 sqlite3*
 database_open(const char* path) {
-    const auto existed = g_file_test(path, G_FILE_TEST_EXISTS);
-
     sqlite3* db = nullptr;
     if (sqlite3_open(path, &db) != SQLITE_OK) {
         g_warning("Cannot open database: %s", sqlite3_errmsg(db));
@@ -68,7 +40,7 @@ database_open(const char* path) {
         return nullptr;
     }
 
-    if (!prepare_schema(db, existed)) {
+    if (!run_script(db, "init.sql")) {
         sqlite3_close(db);
         return nullptr;
     }
@@ -144,21 +116,6 @@ database_finish_query(sqlite3* db, sqlite3_stmt* stmt, const int status) {
     }
     sqlite3_finalize(stmt);
     return status == SQLITE_DONE;
-}
-
-gboolean
-database_begin(sqlite3* db) {
-    return database_run(db, database_prepare(db, "transaction/begin.sql"));
-}
-
-gboolean
-database_end(sqlite3* db, const gboolean success) {
-    if (success && database_run(db, database_prepare(db, "transaction/release.sql"))) {
-        return TRUE;
-    }
-    database_run(db, database_prepare(db, "transaction/rollback.sql"));
-    database_run(db, database_prepare(db, "transaction/release.sql"));
-    return FALSE;
 }
 
 void

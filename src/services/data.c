@@ -102,8 +102,8 @@ bind_address_fields(sqlite3_stmt* stmt, const AddressKeys* keys, const Address* 
     database_bind_text(stmt, ADDRESS_PARAM_SUPPLEMENT, address->address_supplement ? address->address_supplement : "");
 }
 
-static gint64
-insert_address(sqlite3* db, const Address* address) {
+gint64
+data_create_address(sqlite3* db, const Address* address) {
     AddressKeys keys;
     if (!find_or_create_address_keys(db, address, &keys)) {
         return 0;
@@ -116,8 +116,8 @@ insert_address(sqlite3* db, const Address* address) {
     return database_run_returning_id(db, stmt);
 }
 
-static gboolean
-update_address(sqlite3* db, const Address* address) {
+gboolean
+data_update_address(sqlite3* db, const Address* address) {
     AddressKeys keys;
     if (!find_or_create_address_keys(db, address, &keys)) {
         return FALSE;
@@ -131,8 +131,8 @@ update_address(sqlite3* db, const Address* address) {
     return database_run(db, stmt) && sqlite3_changes(db) == 1;
 }
 
-static gboolean
-delete_address(sqlite3* db, const gint64 id) {
+gboolean
+data_delete_address(sqlite3* db, const gint64 id) {
     return database_run_ids(db, "address/unlink_persons.sql", id, 0)
            && database_run_ids(db, "address/delete.sql", id, 0) && sqlite3_changes(db) == 1;
 }
@@ -148,31 +148,6 @@ data_get_address(sqlite3* db, const gint64 id) {
     const auto address = status == SQLITE_ROW ? address_from_row(stmt) : nullptr;
     database_finish_query(db, stmt, status == SQLITE_ROW ? SQLITE_DONE : status);
     return address;
-}
-
-gint64
-data_create_address(sqlite3* db, const Address* address) {
-    if (!database_begin(db)) {
-        return 0;
-    }
-    const auto id = insert_address(db, address);
-    return database_end(db, id != 0) ? id : 0;
-}
-
-gboolean
-data_update_address(sqlite3* db, const Address* address) {
-    if (!database_begin(db)) {
-        return FALSE;
-    }
-    return database_end(db, update_address(db, address));
-}
-
-gboolean
-data_delete_address(sqlite3* db, const gint64 id) {
-    if (!database_begin(db)) {
-        return FALSE;
-    }
-    return database_end(db, delete_address(db, id));
 }
 
 static sqlite3_stmt*
@@ -300,16 +275,6 @@ load_relations(sqlite3* db, Person* person) {
            && load_partnerships(db, person) && load_addresses(db, person);
 }
 
-static void
-set_main_address_index(Person* person, const gint64 main_address_id) {
-    for (guint i = 0; i < person->addresses->len; i++) {
-        const Address* const address = g_ptr_array_index(person->addresses, i);
-        if (address->id == main_address_id) {
-            person->main_address_index = i;
-        }
-    }
-}
-
 static Person*
 person_from_row(sqlite3* db, sqlite3_stmt* stmt) {
     const auto person = person_new();
@@ -322,7 +287,6 @@ person_from_row(sqlite3* db, sqlite3_stmt* stmt) {
         person_free(person);
         return nullptr;
     }
-    set_main_address_index(person, sqlite3_column_int64(stmt, PERSON_COLUMN_MAIN_ADDRESS_ID));
     return person;
 }
 
@@ -372,7 +336,7 @@ save_new_addresses(sqlite3* db, const Person* person) {
     const auto ids = g_array_sized_new(FALSE, FALSE, sizeof(gint64), person->addresses->len);
     for (guint i = 0; i < person->addresses->len; i++) {
         const Address* const address = g_ptr_array_index(person->addresses, i);
-        const auto address_id = address->id ? address->id : insert_address(db, address);
+        const auto address_id = address->id ? address->id : data_create_address(db, address);
         if (!address_id) {
             g_array_unref(ids);
             return nullptr;
@@ -462,12 +426,13 @@ write_parents(sqlite3* db, const gint64 id, const Person* person) {
 }
 
 static gboolean
-write_addresses(sqlite3* db, const gint64 id, const GArray* address_ids) {
+write_addresses(sqlite3* db, const gint64 id, const Person* person, const GArray* address_ids) {
     if (!database_run_ids(db, "person/delete_addresses.sql", id, 0)) {
         return FALSE;
     }
     for (guint i = 0; i < address_ids->len; i++) {
-        if (!database_run_ids(db, "person/insert_address.sql", id, g_array_index(address_ids, gint64, i))) {
+        const gint64 is_main = i == person->main_address_index;
+        if (!run_with_three_ids(db, "person/insert_address.sql", id, g_array_index(address_ids, gint64, i), is_main)) {
             return FALSE;
         }
     }
@@ -502,67 +467,48 @@ write_partnerships(sqlite3* db, const gint64 id, const Person* person) {
 
 static gboolean
 write_relations(sqlite3* db, const gint64 id, const Person* person, const GArray* address_ids) {
-    return write_names(db, id, person) && write_parents(db, id, person) && write_addresses(db, id, address_ids)
+    return write_names(db, id, person) && write_parents(db, id, person) && write_addresses(db, id, person, address_ids)
            && write_partnerships(db, id, person);
 }
 
 static sqlite3_stmt*
-prepare_person_statement(sqlite3* db, const char* script, const Person* person, const GArray* address_ids) {
+prepare_person_statement(sqlite3* db, const char* script, const Person* person) {
     const auto stmt = database_prepare(db, script);
     if (!stmt) {
         return nullptr;
     }
-    const auto main_address_id = g_array_index(address_ids, gint64, person->main_address_index);
     sqlite3_bind_int64(stmt, PERSON_PARAM_SOCIAL_SECURITY_NUMBER, person->social_security_number);
     database_bind_text(stmt, PERSON_PARAM_ID_CARD_NUMBER, person->id_card_number);
-    sqlite3_bind_int64(stmt, PERSON_PARAM_MAIN_ADDRESS_ID, main_address_id);
     database_bind_text(stmt, PERSON_PARAM_BIRTH_DATE, person->birth_date);
     sqlite3_bind_int(stmt, PERSON_PARAM_GENDER, person->gender);
     return stmt;
 }
 
-static gint64
-insert_person(sqlite3* db, const Person* person) {
+gint64
+data_create_person(sqlite3* db, const Person* person) {
     g_autoptr(GArray) address_ids = save_new_addresses(db, person);
     if (!address_ids) {
         return 0;
     }
-    if (!database_run(db, prepare_person_statement(db, "person/insert.sql", person, address_ids))) {
+    if (!database_run(db, prepare_person_statement(db, "person/insert.sql", person))) {
         return 0;
     }
     const gint64 id = sqlite3_last_insert_rowid(db);
     return write_relations(db, id, person, address_ids) ? id : 0;
 }
 
-static gboolean
-update_person(sqlite3* db, const Person* person) {
+gboolean
+data_update_person(sqlite3* db, const Person* person) {
     g_autoptr(GArray) address_ids = save_new_addresses(db, person);
     if (!address_ids) {
         return FALSE;
     }
-    const auto stmt = prepare_person_statement(db, "person/update.sql", person, address_ids);
+    const auto stmt = prepare_person_statement(db, "person/update.sql", person);
     if (!stmt) {
         return FALSE;
     }
     sqlite3_bind_int64(stmt, PERSON_PARAM_ID, person->id);
     return database_run(db, stmt) && sqlite3_changes(db) == 1 && write_relations(db, person->id, person, address_ids);
-}
-
-gint64
-data_create_person(sqlite3* db, const Person* person) {
-    if (!database_begin(db)) {
-        return 0;
-    }
-    const auto id = insert_person(db, person);
-    return database_end(db, id != 0) ? id : 0;
-}
-
-gboolean
-data_update_person(sqlite3* db, const Person* person) {
-    if (!database_begin(db)) {
-        return FALSE;
-    }
-    return database_end(db, update_person(db, person));
 }
 
 gboolean
